@@ -18,7 +18,6 @@ import Swal from "sweetalert2";
 
 export default function NuevoReactivoModal({ isOpen, onClose, onSaved }) {
   const [formData, setFormData] = useState({
-    codigo: "",
     nombre: "",
     categoriaId: "",
     unidad: "LITROS",
@@ -44,7 +43,6 @@ export default function NuevoReactivoModal({ isOpen, onClose, onSaved }) {
 
   const validate = () => {
     const newErrors = {};
-    if (!formData.codigo.trim()) newErrors.codigo = "El código es obligatorio";
     if (!formData.nombre.trim()) newErrors.nombre = "El nombre es obligatorio";
     if (!formData.categoriaId)
       newErrors.categoriaId = "Debes seleccionar una categoría";
@@ -78,7 +76,6 @@ export default function NuevoReactivoModal({ isOpen, onClose, onSaved }) {
         timerProgressBar: true,
       });
       setFormData({
-        codigo: "",
         nombre: "",
         categoriaId: "",
         unidad: "LITROS",
@@ -124,7 +121,7 @@ export default function NuevoReactivoModal({ isOpen, onClose, onSaved }) {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Código */}
+          {/* Código asignado por el servidor */}
           <div>
             <label
               className="block text-sm font-medium mb-1"
@@ -133,34 +130,14 @@ export default function NuevoReactivoModal({ isOpen, onClose, onSaved }) {
               <span className="flex items-center gap-1.5">
                 <Hash className="w-3.5 h-3.5" />
                 Código
-                <span style={{ color: "#DC2626" }}>*</span>
               </span>
             </label>
             <input
-              name="codigo"
-              value={formData.codigo}
-              onChange={handleChange}
-              className="w-full px-4 py-2.5 border rounded-xl focus:outline-none transition-all"
-              style={{
-                borderColor: errors.codigo ? "#FECACA" : "#E5E5E5",
-                color: "#333333",
-              }}
-              placeholder="Ej: ACE-001"
-              onFocus={(e) => {
-                e.currentTarget.style.borderColor = "#009933";
-                e.currentTarget.style.boxShadow = "0 0 0 2px #00993320";
-              }}
-              onBlur={(e) => {
-                if (!errors.codigo)
-                  e.currentTarget.style.borderColor = "#E5E5E5";
-                e.currentTarget.style.boxShadow = "none";
-              }}
+              value="Se asignará al guardar"
+              readOnly
+              className="w-full px-4 py-2.5 border rounded-xl bg-gray-50"
+              style={{ color: "#666666", borderColor: "#E5E5E5" }}
             />
-            {errors.codigo && (
-              <p className="text-xs mt-1" style={{ color: "#DC2626" }}>
-                {errors.codigo}
-              </p>
-            )}
           </div>
 
           {/* Unidad */}
@@ -201,7 +178,7 @@ export default function NuevoReactivoModal({ isOpen, onClose, onSaved }) {
               ))}
             </select>
             <p className="text-xs mt-1" style={{ color: "#999999" }}>
-              Unidad de medida del reactivo
+              Unidad base para mostrar y controlar el stock
             </p>
           </div>
         </div>

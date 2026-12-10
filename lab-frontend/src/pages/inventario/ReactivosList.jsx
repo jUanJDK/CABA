@@ -24,6 +24,7 @@ import PageHeader from "../../components/common/PageHeader";
 import StatCard from "../../components/common/StatCard";
 import EmptyState from "../../components/common/EmptyState";
 import IconButton from "../../components/common/IconButton";
+import { compareQuantities, formatQuantity, parseQuantity } from "../../lib/reactivoUnits";
 
 export default function ReactivosList() {
   const [reactivos, setReactivos] = useState([]);
@@ -91,13 +92,9 @@ export default function ReactivosList() {
         r.codigo.toLowerCase().includes(searchTerm.toLowerCase()),
     );
 
-  const stockBajo = reactivos.filter(
-    (r) => r.stockActual <= r.stockMinimo && r.stockMinimo > 0,
-  );
-  const stockPromedio = Math.round(
-    reactivos.reduce((acc, r) => acc + r.stockActual, 0) /
-    (reactivos.length || 1),
-  );
+  const estaBajoMinimo = (r) => compareQuantities(r.stockMinimo || '0', '0') > 0 && compareQuantities(r.stockActual || '0', r.stockMinimo) <= 0;
+  const stockBajo = reactivos.filter(estaBajoMinimo);
+  const reactivosConStock = reactivos.filter((r) => compareQuantities(r.stockActual || '0', '0') > 0).length;
   const totalMovimientos = reactivos.reduce(
     (acc, r) => acc + (r._count?.movimientos || 0),
     0,
@@ -182,8 +179,8 @@ export default function ReactivosList() {
         />
         <StatCard
           icon={Box}
-          label="Stock promedio"
-          value={stockPromedio}
+          label="Reactivos con stock"
+          value={reactivosConStock}
           variant="green"
         />
         <StatCard
@@ -351,9 +348,7 @@ export default function ReactivosList() {
               </thead>
               <tbody className="divide-y" style={{ borderColor: "#E5E5E5" }}>
                 {filteredReactivos.map((reactivo) => {
-                  const bajo =
-                    reactivo.stockActual <= reactivo.stockMinimo &&
-                    reactivo.stockMinimo > 0;
+                  const bajo = estaBajoMinimo(reactivo);
                   return (
                     <tr
                       key={reactivo.id}
@@ -388,7 +383,7 @@ export default function ReactivosList() {
                         className="px-6 py-4 text-right font-mono font-medium"
                         style={{ color: bajo ? "#DC2626" : "#009933" }}
                       >
-                        {reactivo.stockActual}{" "}
+                        {formatQuantity(parseQuantity(String(reactivo.stockActual || '0')))}{" "}
                         <span className="text-xs" style={{ color: "#666666" }}>
                           {UNIDADES[reactivo.unidad]}
                         </span>
@@ -397,7 +392,7 @@ export default function ReactivosList() {
                         className="px-6 py-4 text-right font-mono"
                         style={{ color: "#666666" }}
                       >
-                        {reactivo.stockMinimo}{" "}
+                        {formatQuantity(parseQuantity(String(reactivo.stockMinimo || '0')))}{" "}
                         <span className="text-xs">
                           {UNIDADES[reactivo.unidad]}
                         </span>
@@ -434,9 +429,7 @@ export default function ReactivosList() {
             style={{ borderColor: "#E5E5E5" }}
           >
             {filteredReactivos.map((reactivo) => {
-              const bajo =
-                reactivo.stockActual <= reactivo.stockMinimo &&
-                reactivo.stockMinimo > 0;
+              const bajo = estaBajoMinimo(reactivo);
               return (
                 <div
                   key={reactivo.id}
@@ -505,7 +498,7 @@ export default function ReactivosList() {
                         className="font-mono font-medium"
                         style={{ color: bajo ? "#DC2626" : "#009933" }}
                       >
-                        {reactivo.stockActual}{" "}
+                        {formatQuantity(parseQuantity(String(reactivo.stockActual || '0')))}{" "}
                         <span className="text-xs">
                           {UNIDADES[reactivo.unidad]}
                         </span>
@@ -516,7 +509,7 @@ export default function ReactivosList() {
                         Stock mínimo
                       </p>
                       <p className="font-mono" style={{ color: "#666666" }}>
-                        {reactivo.stockMinimo}{" "}
+                        {formatQuantity(parseQuantity(String(reactivo.stockMinimo || '0')))}{" "}
                         <span className="text-xs">
                           {UNIDADES[reactivo.unidad]}
                         </span>
@@ -537,8 +530,7 @@ export default function ReactivosList() {
               reactivos
             </span>
             <span className="font-medium" style={{ color: "#009933" }}>
-              Total unidades:{" "}
-              {reactivos.reduce((acc, r) => acc + r.stockActual, 0)}
+              Reactivos con stock: {reactivosConStock}
             </span>
           </div>
         </div>

@@ -1,4 +1,5 @@
 import api from '../lib/axios';
+import { UNIDADES, labelUnidad } from '../lib/reactivoUnits';
 
 const adaptReactivoFromBackend = (r) => ({
   id: r.id,
@@ -7,17 +8,15 @@ const adaptReactivoFromBackend = (r) => ({
   categoriaId: r.categoriaId,
   categoria: r.categoria || null,
   unidad: r.unidad,
-  stockActual: parseFloat(r.stockActual) || 0,
-  stockMinimo: parseFloat(r.stockMinimo) || 0,
+  stockActual: String(r.stockActual ?? '0'),
+  stockMinimo: String(r.stockMinimo ?? '0'),
   isActive: r.isActive,
   createdAt: r.createdAt,
   _count: r._count || { movimientos: 0 }
 });
 
-export const UNIDADES = {
-  LITROS: 'L',
-  KILOGRAMOS: 'KG'
-};
+export { UNIDADES };
+export { labelUnidad };
 
 export const RAZONES = {
   INICIO: 'Inicio',

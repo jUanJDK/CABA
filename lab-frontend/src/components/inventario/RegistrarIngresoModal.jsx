@@ -3,18 +3,20 @@ import { useState, useEffect } from 'react';
 import { TrendingUp, Package, AlertCircle, CheckCircle, Hash, Scale } from 'lucide-react';
 import Modal from '../ui/Modal';
 import { reactivoService, UNIDADES } from '../../services/reactivoService';
+import { addQuantities, convertQuantity, formatQuantity, getCompatibleUnits, hasValidQuantityPrecision, parseQuantity } from '../../lib/reactivoUnits';
 import Swal from 'sweetalert2';
 
 export default function RegistrarIngresoModal({ isOpen, onClose, reactivo, onSaved }) {
   const [reactivos, setReactivos] = useState([]);
-  const [formData, setFormData] = useState({ reactivoId: '', cantidad: '', observaciones: '' });
+  const [formData, setFormData] = useState({ reactivoId: '', cantidad: '', unidad: '', observaciones: '' });
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState({});
 
   useEffect(() => {
     if (isOpen) {
       loadReactivos();
-      if (reactivo) setFormData(prev => ({ ...prev, reactivoId: reactivo.id }));
+      if (reactivo) setFormData({ reactivoId: reactivo.id, cantidad: '', unidad: reactivo.unidad, observaciones: '' });
+      else setFormData({ reactivoId: '', cantidad: '', unidad: '', observaciones: '' });
       setErrors({});
     }
   }, [isOpen, reactivo]);
@@ -31,8 +33,13 @@ export default function RegistrarIngresoModal({ isOpen, onClose, reactivo, onSav
   const validate = () => {
     const newErrors = {};
     if (!formData.reactivoId) newErrors.reactivoId = 'Debes seleccionar un reactivo';
-    if (!formData.cantidad) newErrors.cantidad = 'Debes ingresar una cantidad';
-    if (parseFloat(formData.cantidad) <= 0) newErrors.cantidad = 'La cantidad debe ser mayor a 0';
+    if (!formData.cantidad || !hasValidQuantityPrecision(formData.cantidad, formData.unidad)) {
+      newErrors.cantidad = 'Ingresa una cantidad positiva válida (hasta 30 decimales; Unidad debe ser entera)';
+    }
+    const selected = reactivos.find((item) => item.id === formData.reactivoId);
+    if (selected && !getCompatibleUnits(selected.unidad).includes(formData.unidad)) {
+      newErrors.unidad = 'Selecciona una unidad compatible con el reactivo';
+    }
     return newErrors;
   };
 
@@ -53,24 +60,24 @@ export default function RegistrarIngresoModal({ isOpen, onClose, reactivo, onSav
 
     setSaving(true);
     try {
-      await reactivoService.registrarMovimiento({
+      const movement = await reactivoService.registrarMovimiento({
         reactivoId: formData.reactivoId,
         tipo: 'INGRESO',
-        razon: 'INICIO',
-        cantidad: parseFloat(formData.cantidad),
+        cantidad: formData.cantidad,
+        unidad: formData.unidad,
         observaciones: formData.observaciones || null
       });
       
       await Swal.fire({
         icon: 'success',
         title: '¡Ingreso registrado!',
-        text: `Se han agregado ${formData.cantidad} unidades al stock`,
+        text: `Ingreso: ${formData.cantidad.replace('.', ',')} ${UNIDADES[formData.unidad]}. Stock actualizado: ${formatQuantity(parseQuantity(String(movement.reactivo.stockActual)))} ${UNIDADES[movement.reactivo.unidad]}.`,
         confirmButtonColor: '#009933',
         timer: 2000,
         timerProgressBar: true
       });
       
-      setFormData({ reactivoId: reactivo?.id || '', cantidad: '', observaciones: '' });
+      setFormData({ reactivoId: reactivo?.id || '', cantidad: '', unidad: reactivo?.unidad || '', observaciones: '' });
       setErrors({});
       onSaved();
       onClose();
@@ -87,8 +94,22 @@ export default function RegistrarIngresoModal({ isOpen, onClose, reactivo, onSav
   };
 
   const reactivoActual = reactivos.find(r => r.id === formData.reactivoId);
-  const nuevaCantidad = formData.cantidad ? parseFloat(formData.cantidad) : 0;
-  const stockFuturo = reactivoActual ? (reactivoActual.stockActual || 0) + nuevaCantidad : 0;
+  const unidadesCompatibles = reactivoActual ? getCompatibleUnits(reactivoActual.unidad) : [];
+  let cantidadBase = null;
+  let stockFuturo = null;
+  if (reactivoActual && hasValidQuantityPrecision(formData.cantidad, formData.unidad)) {
+    try {
+      cantidadBase = convertQuantity(formData.cantidad, formData.unidad, reactivoActual.unidad);
+      stockFuturo = addQuantities(reactivoActual.stockActual, cantidadBase);
+    } catch {
+      cantidadBase = null;
+    }
+  }
+
+  const handleSelectReagent = (reactivoId) => {
+    const selected = reactivos.find((item) => item.id === reactivoId);
+    setFormData((prev) => ({ ...prev, reactivoId, unidad: selected?.unidad || '' }));
+  };
 
    //eslint-disable-next-line
   const inputStyle = {
@@ -128,7 +149,7 @@ export default function RegistrarIngresoModal({ isOpen, onClose, reactivo, onSav
           </label>
           <select
             value={formData.reactivoId}
-            onChange={(e) => setFormData({ ...formData, reactivoId: e.target.value })}
+            onChange={(e) => handleSelectReagent(e.target.value)}
             className="w-full px-4 py-2.5 border rounded-xl focus:outline-none transition-all appearance-none cursor-pointer"
             style={{ 
               borderColor: errors.reactivoId ? '#FECACA' : '#E5E5E5',
@@ -166,13 +187,13 @@ export default function RegistrarIngresoModal({ isOpen, onClose, reactivo, onSav
                 <p className="text-xs" style={{ color: "#666666" }}>Stock actual</p>
               </div>
               <p className="text-lg font-bold" style={{ color: "#009933" }}>
-                {reactivoActual.stockActual} <span className="text-sm">{UNIDADES[reactivoActual.unidad]}</span>
+                {formatQuantity(parseQuantity(String(reactivoActual.stockActual || '0')))} <span className="text-sm">{UNIDADES[reactivoActual.unidad]}</span>
               </p>
             </div>
           </div>
         )}
 
-        {/* Cantidad a ingresar */}
+        {/* Cantidad y unidad de ingreso */}
         <div>
           <label className="block text-sm font-medium mb-1" style={{ color: "#666666" }}>
             <span className="flex items-center gap-1.5">
@@ -181,9 +202,10 @@ export default function RegistrarIngresoModal({ isOpen, onClose, reactivo, onSav
               <span style={{ color: "#DC2626" }}>*</span>
             </span>
           </label>
-          <div className="relative">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
             <input
-              type="number"
+              type="text"
+              inputMode="decimal"
               value={formData.cantidad}
               onChange={(e) => setFormData({ ...formData, cantidad: e.target.value })}
               className="w-full px-4 py-2.5 border rounded-xl focus:outline-none transition-all"
@@ -191,25 +213,31 @@ export default function RegistrarIngresoModal({ isOpen, onClose, reactivo, onSav
                 borderColor: errors.cantidad ? '#FECACA' : '#E5E5E5',
                 color: '#333333'
               }}
-              min="0.01"
-              step="0.01"
-              placeholder="0.00"
+              min="0"
+              step="any"
+              placeholder="0"
               onFocus={(e) => { e.currentTarget.style.borderColor = '#009933'; e.currentTarget.style.boxShadow = '0 0 0 2px #00993320'; }}
               onBlur={(e) => { if (!errors.cantidad) e.currentTarget.style.borderColor = '#E5E5E5'; e.currentTarget.style.boxShadow = 'none'; }}
             />
-            {reactivoActual && (
-              <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
-                <p className="text-sm" style={{ color: '#666666' }}>{UNIDADES[reactivoActual.unidad]}</p>
-              </div>
-            )}
+            <select
+              value={formData.unidad}
+              onChange={(e) => setFormData({ ...formData, unidad: e.target.value })}
+              disabled={!reactivoActual}
+              className="px-3 border rounded-xl bg-white"
+              aria-label="Unidad del ingreso"
+            >
+              {!reactivoActual && <option value="">Unidad</option>}
+              {unidadesCompatibles.map((unit) => <option key={unit} value={unit}>{UNIDADES[unit]}</option>)}
+            </select>
           </div>
+          {errors.unidad && <p className="text-xs mt-1" style={{ color: '#DC2626' }}>{errors.unidad}</p>}
           {errors.cantidad && (
             <p className="text-xs mt-1" style={{ color: '#DC2626' }}>{errors.cantidad}</p>
           )}
         </div>
 
         {/* Vista previa de stock después del ingreso */}
-        {reactivoActual && formData.cantidad && parseFloat(formData.cantidad) > 0 && (
+        {reactivoActual && cantidadBase && stockFuturo !== null && (
           <div className="rounded-xl p-3 border" style={{ backgroundColor: "#FFF9E8", borderColor: "#FFCC3330" }}>
             <div className="flex items-center gap-2 mb-2">
               <CheckCircle className="w-4 h-4 flex-shrink-0" style={{ color: "#FFCC33" }} />
@@ -218,19 +246,19 @@ export default function RegistrarIngresoModal({ isOpen, onClose, reactivo, onSav
             <div className="flex items-center justify-between text-sm">
               <span className="text-xs" style={{ color: "#666666" }}>Stock actual:</span>
               <span className="font-mono font-medium" style={{ color: "#666666" }}>
-                {reactivoActual.stockActual || 0} {UNIDADES[reactivoActual.unidad]}
+                {formatQuantity(parseQuantity(reactivoActual.stockActual || '0'))} {UNIDADES[reactivoActual.unidad]}
               </span>
             </div>
             <div className="flex items-center justify-between text-sm mt-1">
               <span className="text-xs" style={{ color: "#666666" }}>Ingreso:</span>
               <span className="font-mono font-medium" style={{ color: "#009933" }}>
-                + {nuevaCantidad} {UNIDADES[reactivoActual.unidad]}
+                + {formatQuantity(parseQuantity(cantidadBase))} {UNIDADES[reactivoActual.unidad]} (desde {formData.cantidad.replace('.', ',')} {UNIDADES[formData.unidad]})
               </span>
             </div>
             <div className="border-t mt-2 pt-2 flex items-center justify-between text-sm" style={{ borderColor: "#FFCC3340" }}>
               <span className="text-xs font-medium" style={{ color: "#996600" }}>Nuevo stock:</span>
               <span className="font-mono font-bold" style={{ color: "#009933" }}>
-                {stockFuturo} {UNIDADES[reactivoActual.unidad]}
+                {formatQuantity(parseQuantity(stockFuturo))} {UNIDADES[reactivoActual.unidad]}
               </span>
             </div>
           </div>

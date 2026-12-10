@@ -20,6 +20,7 @@ import Highcharts from 'highcharts';
 import HighchartsReact from 'highcharts-react-official';
 import * as XLSX from 'xlsx';
 import { reportService } from '../../services/reportService';
+import { formatQuantity, parseQuantity, UNIDADES } from '../../lib/reactivoUnits';
 
 const PERIODOS = [
   { label: 'Hoy', value: 'hoy' },
@@ -467,9 +468,9 @@ export default function ReportsPage() {
                       {inventario.resumen.map((r, i) => (
                         <tr key={i} style={{ borderBottom: '1px solid #F5F5F5' }}>
                           <td className="px-4 py-3 font-medium" style={{ color: '#333333' }}>{r.nombre}</td>
-                          <td className="px-4 py-3" style={{ color: '#009933' }}>+{r.ingresos.toFixed(2)}</td>
-                          <td className="px-4 py-3" style={{ color: '#DC2626' }}>-{r.consumos.toFixed(2)}</td>
-                          <td className="px-4 py-3" style={{ color: '#666666' }}>{r.unidad === 'LITROS' ? 'L' : 'KG'}</td>
+                          <td className="px-4 py-3" style={{ color: '#009933' }}>+{formatQuantity(parseQuantity(String(r.ingresos)))}</td>
+                          <td className="px-4 py-3" style={{ color: '#DC2626' }}>-{formatQuantity(parseQuantity(String(r.consumos)))}</td>
+                          <td className="px-4 py-3" style={{ color: '#666666' }}>{UNIDADES[r.unidad] || r.unidad}</td>
                         </tr>
                       ))}
                     </tbody>

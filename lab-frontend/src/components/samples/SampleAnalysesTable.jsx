@@ -13,6 +13,8 @@ import Badge from "../ui/Badge";
 import RegistrarConsumoModal from "../inventario/RegistrarConsumoModal";
 import AsignarAnalistaModal from "./AsignarAnalistaModal";
 import { useAuthStore } from "../../store/authStore";
+import api from "../../lib/axios";
+import { formatQuantity, parseQuantity, UNIDADES as REACTIVO_UNIDADES } from "../../lib/reactivoUnits";
 
 const statusColors = {
   PENDING: "bg-yellow-100 text-yellow-700 border-yellow-200",
@@ -40,6 +42,25 @@ export default function SampleAnalysesTable({
   const [analysisParaAsignar, setAnalysisParaAsignar] = useState(null);
   const { user } = useAuthStore();
   const isAdmin = user?.role === "ADMIN";
+
+  const openEvidence = async (file) => {
+    const preview = window.open("about:blank", "_blank");
+    try {
+      const response = await api.get(file.path, { responseType: "blob" });
+      const url = URL.createObjectURL(response.data);
+      if (preview) preview.location.href = url;
+      else {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = file.filename;
+        link.click();
+      }
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch {
+      preview?.close();
+      window.alert("No se pudo abrir el archivo. Comprueba que tu sesión siga activa y que tengas acceso al análisis.");
+    }
+  };
 
   if (!analyses || analyses.length === 0) {
     return (
@@ -477,11 +498,10 @@ export default function SampleAnalysesTable({
                             </p>
                             <div className="space-y-1">
                               {analysis.result.archivos.map((archivo) => (
-                                <a
+                                <button
                                   key={archivo.id}
-                                  href={`${import.meta.env.VITE_API_URL || '/api'}${archivo.path}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
+                                  type="button"
+                                  onClick={() => openEvidence(archivo)}
                                   className="flex items-center gap-2 text-sm font-medium transition-colors"
                                   style={{ color: "#009933" }}
                                   onMouseEnter={(e) =>
@@ -493,7 +513,7 @@ export default function SampleAnalysesTable({
                                 >
                                   <Download className="w-4 h-4 flex-shrink-0" />
                                   {archivo.filename}
-                                </a>
+                                </button>
                               ))}
                             </div>
                           </div>
@@ -538,10 +558,8 @@ export default function SampleAnalysesTable({
                                       className="font-mono font-semibold"
                                       style={{ color: "#009933" }}
                                     >
-                                      {parseFloat(mov.cantidad)}{" "}
-                                      {mov.reactivo?.unidad === "LITROS"
-                                        ? "L"
-                                        : "KG"}
+                                      {formatQuantity(parseQuantity(String(mov.cantidadOriginal ?? mov.cantidad)))}{" "}
+                                      {REACTIVO_UNIDADES[mov.unidadOriginal || mov.reactivo?.unidad] || mov.unidadOriginal || mov.reactivo?.unidad}
                                     </span>
                                     {mov.observaciones && (
                                       <span

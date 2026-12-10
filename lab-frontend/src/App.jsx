@@ -18,6 +18,8 @@ import NewQuote from "./pages/quotes/NewQuote";
 import RequestsList from "./pages/requests/RequestsList";
 import RequestDetail from "./pages/requests/RequestDetail";
 import NewRequest from "./pages/requests/NewRequest";
+import PublicRequest, { PublicRequestConfirmation } from "./pages/requests/PublicRequest";
+import ExternalRequestsInbox from "./pages/requests/ExternalRequestsInbox";
 
 // Módulo Producción
 import ProductionKanban from "./pages/production/ProductionKanban";
@@ -49,8 +51,6 @@ import MensajesPage from './pages/mensajes/MensajesPage';
 //REPORTES
 import ReportsPage from './pages/reports/ReportsPage';
 
-// Seguimiento
-import SeguimientoPage from './pages/public/SeguimientoPage';
 
 // Componente para rutas protegidas (solo autenticado)
 const RutaProtegida = ({ children }) => {
@@ -104,8 +104,9 @@ function App() {
     <Routes>
       {/* Ruta pública */}
       <Route path="/login" element={<Login />} />
+      <Route path="/solicitud-publica" element={<PublicRequest />} />
+      <Route path="/solicitud-publica/confirmacion" element={<PublicRequestConfirmation />} />
 
-      <Route path="/seguimiento/:sampleCode" element={<SeguimientoPage />} />
 
       {/* Redirección por defecto basada en rol */}
       <Route path="/" element={<Navigate to="/quotes" replace />} />
@@ -131,6 +132,7 @@ function App() {
 
         <Route path="requests" element={<SoloAdmin><RequestsList /></SoloAdmin>} />
         <Route path="requests/new" element={<SoloAdmin><NewRequest /></SoloAdmin>} />
+        <Route path="requests/external" element={<SoloAdmin><ExternalRequestsInbox /></SoloAdmin>} />
         <Route path="requests/:id" element={<SoloAdmin><RequestDetail /></SoloAdmin>} />
 
         {/* CATÁLOGOS - Solo admin */}
@@ -154,13 +156,13 @@ function App() {
 
         {/* RUTAS ACCESIBLES PARA AMBOS ROLES */}
         {/* Producción - ambos roles pueden ver */}
-        <Route path="production" element={<ProductionKanban />} />
+        <Route path="production" element={<SoloAdmin><ProductionKanban /></SoloAdmin>} />
         <Route path="samples/:id" element={<SampleDetail />} />
-        <Route path="documentos" element={<DocumentosPage />} />
-        <Route path="mensajes" element={<MensajesPage />} />
+        <Route path="documentos" element={<SoloAdmin><DocumentosPage /></SoloAdmin>} />
+        <Route path="mensajes" element={<SoloAdmin><MensajesPage /></SoloAdmin>} />
 
         {/* Reportes (placeholder) */}
-        <Route path="reports" element={<ReportsPage />} />
+        <Route path="reports" element={<SoloAdmin><ReportsPage /></SoloAdmin>} />
 
         {/* 404 dentro de la app */}
         <Route path="*" element={<div>Página no encontrada</div>} />

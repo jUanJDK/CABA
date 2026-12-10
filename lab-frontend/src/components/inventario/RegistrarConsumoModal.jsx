@@ -18,6 +18,7 @@ import {
   UNIDADES,
 } from "../../services/reactivoService";
 import Swal from "sweetalert2";
+import { UNIDADES as UNIT_LABELS, compareQuantities, convertQuantity, formatQuantity, getCompatibleUnits, greaterThanFraction, hasValidQuantityPrecision, parseQuantity, subtractQuantities } from "../../lib/reactivoUnits";
 
 export default function RegistrarConsumoModal({
   isOpen,
@@ -27,7 +28,7 @@ export default function RegistrarConsumoModal({
 }) {
   const [reactivos, setReactivos] = useState([]);
   const [consumos, setConsumos] = useState([
-    { reactivoId: "", cantidad: "", razonId: "", observaciones: "" },
+    { reactivoId: "", cantidad: "", unidad: "", razonId: "", observaciones: "" },
   ]);
   const [saving, setSaving] = useState(false);
   const [razones, setRazones] = useState([]);
@@ -63,7 +64,7 @@ export default function RegistrarConsumoModal({
   const addConsumo = () => {
     setConsumos([
       ...consumos,
-      { reactivoId: "", cantidad: "", razonId: "", observaciones: "" },
+      { reactivoId: "", cantidad: "", unidad: "", razonId: "", observaciones: "" },
     ]);
   };
 
@@ -75,6 +76,10 @@ export default function RegistrarConsumoModal({
   const updateConsumo = (index, field, value) => {
     const newConsumos = [...consumos];
     newConsumos[index][field] = value;
+    if (field === "reactivoId") {
+      const selected = reactivos.find((item) => item.id === value);
+      newConsumos[index].unidad = selected?.unidad || "";
+    }
     setConsumos(newConsumos);
     // Limpiar error del campo
     if (errors[`${index}-${field}`]) {
@@ -93,15 +98,22 @@ export default function RegistrarConsumoModal({
         newErrors[`${idx}-reactivoId`] = true;
         hasError = true;
       }
-      if (!consumo.cantidad || parseFloat(consumo.cantidad) <= 0) {
+      if (!consumo.cantidad || !hasValidQuantityPrecision(consumo.cantidad, consumo.unidad)) {
         newErrors[`${idx}-cantidad`] = true;
         hasError = true;
       }
-      // Verificar stock suficiente
       const reactivo = reactivos.find(r => r.id === consumo.reactivoId);
-      if (reactivo && consumo.cantidad && parseFloat(consumo.cantidad) > reactivo.stockActual) {
-        newErrors[`${idx}-stock`] = true;
-        hasError = true;
+      if (reactivo && consumo.cantidad && hasValidQuantityPrecision(consumo.cantidad, consumo.unidad)) {
+        try {
+          const baseQuantity = convertQuantity(consumo.cantidad, consumo.unidad, reactivo.unidad);
+          if (compareQuantities(baseQuantity, reactivo.stockActual) > 0) {
+            newErrors[`${idx}-stock`] = true;
+            hasError = true;
+          }
+        } catch {
+          newErrors[`${idx}-unidad`] = true;
+          hasError = true;
+        }
       }
     });
     
@@ -124,13 +136,14 @@ export default function RegistrarConsumoModal({
 
     setSaving(true);
     try {
-      await Promise.all(
+      const savedMovements = await Promise.all(
         consumos.map((c) =>
           reactivoService.registrarMovimiento({
             reactivoId: c.reactivoId,
             tipo: "CONSUMO",
             razonId: c.razonId || null,
-            cantidad: parseFloat(c.cantidad),
+            cantidad: c.cantidad,
+            unidad: c.unidad,
             sampleServiceId: analysis?.id || null,
             observaciones: c.observaciones || null,
           })
@@ -140,14 +153,16 @@ export default function RegistrarConsumoModal({
       await Swal.fire({
         icon: "success",
         title: "¡Consumo registrado!",
-        html: `${consumos.length} reactivo(s) registrados correctamente`,
+        text: savedMovements.map((movement) =>
+          `${movement.cantidadOriginal} ${UNIT_LABELS[movement.unidadOriginal]}: stock ${formatQuantity(parseQuantity(String(movement.reactivo.stockActual)))} ${UNIT_LABELS[movement.reactivo.unidad]}`
+        ).join(' · '),
         confirmButtonColor: "#009933",
         timer: 2000,
         timerProgressBar: true,
       });
 
       setConsumos([
-        { reactivoId: "", cantidad: "", razonId: "", observaciones: "" },
+        { reactivoId: "", cantidad: "", unidad: "", razonId: "", observaciones: "" },
       ]);
       setErrors({});
       onSaved?.();
@@ -223,6 +238,15 @@ export default function RegistrarConsumoModal({
             const tieneErrorReactivo = errors[`${index}-reactivoId`];
             const tieneErrorCantidad = errors[`${index}-cantidad`];
             const tieneErrorStock = errors[`${index}-stock`];
+            const unidadesCompatibles = reactivoActual ? getCompatibleUnits(reactivoActual.unidad) : [];
+            let cantidadBase = null;
+            let stockRestante = null;
+            if (reactivoActual && hasValidQuantityPrecision(consumo.cantidad, consumo.unidad)) {
+              try {
+                cantidadBase = convertQuantity(consumo.cantidad, consumo.unidad, reactivoActual.unidad);
+                stockRestante = subtractQuantities(reactivoActual.stockActual, cantidadBase);
+              } catch { /* se muestra el error de unidad */ }
+            }
             
             return (
               <div
@@ -275,7 +299,7 @@ export default function RegistrarConsumoModal({
                       <option value="">Seleccionar reactivo</option>
                       {reactivos.map((r) => (
                         <option key={r.id} value={r.id}>
-                          {r.nombre} - Stock: {r.stockActual} {UNIDADES[r.unidad]}
+                          {r.nombre} - Stock: {formatQuantity(parseQuantity(String(r.stockActual || '0')))} {UNIDADES[r.unidad]}
                         </option>
                       ))}
                     </select>
@@ -289,23 +313,37 @@ export default function RegistrarConsumoModal({
                     <label className="block text-xs font-medium mb-1" style={{ color: "#666666" }}>
                       <span className="flex items-center gap-1">
                         <Scale className="w-3 h-3" />
-                        Cantidad {reactivoActual ? `(${UNIDADES[reactivoActual.unidad]})` : ""} *
+                        Cantidad *
                       </span>
                     </label>
-                    <input
-                      type="number"
-                      value={consumo.cantidad}
-                      onChange={(e) => updateConsumo(index, "cantidad", e.target.value)}
-                      style={inputStyle}
-                      min="0.001"
-                      step="0.001"
-                      placeholder="0.000"
-                      onFocus={focusStyle}
-                      onBlur={blurStyle}
-                    />
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={consumo.cantidad}
+                        onChange={(e) => updateConsumo(index, "cantidad", e.target.value)}
+                        style={inputStyle}
+                        min="0"
+                        step="any"
+                        placeholder="0"
+                        onFocus={focusStyle}
+                        onBlur={blurStyle}
+                      />
+                      <select
+                        value={consumo.unidad}
+                        onChange={(e) => updateConsumo(index, "unidad", e.target.value)}
+                        disabled={!reactivoActual}
+                        style={{ ...inputStyle, width: "auto", appearance: "auto" }}
+                        aria-label="Unidad del consumo"
+                      >
+                        {!reactivoActual && <option value="">Unidad</option>}
+                        {unidadesCompatibles.map((unit) => <option key={unit} value={unit}>{UNIT_LABELS[unit]}</option>)}
+                      </select>
+                    </div>
                     {tieneErrorCantidad && (
                       <p className="text-xs mt-1" style={{ color: "#DC2626" }}>Ingresa una cantidad válida</p>
                     )}
+                    {errors[`${index}-unidad`] && <p className="text-xs mt-1" style={{ color: "#DC2626" }}>La unidad debe ser compatible con el reactivo</p>}
                   </div>
                 </div>
 
@@ -354,19 +392,19 @@ export default function RegistrarConsumoModal({
                 </div>
 
                 {/* Alerta stock bajo */}
-                {reactivoActual && consumo.cantidad && parseFloat(consumo.cantidad) > 0 && (
-                  parseFloat(consumo.cantidad) > reactivoActual.stockActual ? (
+                {reactivoActual && cantidadBase && (
+                  compareQuantities(cantidadBase, reactivoActual.stockActual) > 0 ? (
                     <div className="flex items-center gap-2 p-2 rounded-lg" style={{ backgroundColor: "#FEF2F2", border: "1px solid #FEE2E2" }}>
                       <AlertCircle className="w-3.5 h-3.5" style={{ color: "#DC2626" }} />
                       <p className="text-xs" style={{ color: "#DC2626" }}>
-                        Stock insuficiente — disponible: {reactivoActual.stockActual} {UNIDADES[reactivoActual.unidad]}
+                        Stock insuficiente — disponible: {formatQuantity(parseQuantity(String(reactivoActual.stockActual || '0')))} {UNIDADES[reactivoActual.unidad]}
                       </p>
                     </div>
-                  ) : parseFloat(consumo.cantidad) > reactivoActual.stockActual * 0.8 ? (
+                  ) : greaterThanFraction(cantidadBase, reactivoActual.stockActual, 4, 5) ? (
                     <div className="flex items-center gap-2 p-2 rounded-lg" style={{ backgroundColor: "#FFF9E8", border: "1px solid #FFCC3330" }}>
                       <AlertCircle className="w-3.5 h-3.5" style={{ color: "#FFCC33" }} />
                       <p className="text-xs" style={{ color: "#996600" }}>
-                        Este consumo dejará el stock bajo (quedará {reactivoActual.stockActual - parseFloat(consumo.cantidad)} {UNIDADES[reactivoActual.unidad]})
+                        Stock restante estimado: {formatQuantity(parseQuantity(stockRestante))} {UNIDADES[reactivoActual.unidad]}
                       </p>
                     </div>
                   ) : null
@@ -416,7 +454,7 @@ export default function RegistrarConsumoModal({
           </button>
           <button
             onClick={handleSave}
-            disabled={saving || consumos.some(c => !c.reactivoId || !c.cantidad)}
+            disabled={saving || consumos.some(c => !c.reactivoId || !c.cantidad || !c.unidad)}
             className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium text-white transition-all hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
             style={{ backgroundColor: "#009933" }}
             onMouseEnter={(e) => { if (!saving) e.currentTarget.style.backgroundColor = "#00802b"; }}

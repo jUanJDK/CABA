@@ -50,9 +50,6 @@ const analystNavigation = [
     title: 'MI TRABAJO',
     items: [
       { name: 'Mis Análisis', path: '/mis-analisis', icon: FlaskConical },
-      { name: 'Producción',   path: '/production',   icon: FlaskConical },
-      { name: 'Mensajes', path: '/mensajes', icon: MessageSquare },
-      { name: 'Documentos',   path: '/documentos',   icon: FolderOpen  },
     ],
   },
 ];

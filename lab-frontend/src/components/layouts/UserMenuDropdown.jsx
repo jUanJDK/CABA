@@ -31,7 +31,7 @@ export default function UserMenuDropdown({ user, onClose, onSettings, onChangePa
           <p className="text-xs" style={{ color: '#666666' }}>{user?.email}</p>
         </div>
         <div className="py-1">
-          <MenuButton icon={Settings} onClick={onSettings}>Configuración</MenuButton>
+          {user?.role === 'ADMIN' && <MenuButton icon={Settings} onClick={onSettings}>Configuración</MenuButton>}
           <MenuButton icon={KeyRound} onClick={onChangePassword}>Cambiar contraseña</MenuButton>
         </div>
         <div className="border-t py-1" style={{ borderColor: '#E5E5E5' }}>

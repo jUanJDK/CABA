@@ -77,11 +77,14 @@ export default function RequestsList() {
   return (
     <div className="max-w-7xl mx-auto space-y-6">
       <PageHeader icon={ClipboardList} title="Solicitudes" subtitle="Gestiona las solicitudes de análisis">
-        <Link to="/requests/new">
-          <Button className="w-full sm:w-auto">
-            <Plus className="w-4 h-4 mr-2" /> Nueva solicitud
-          </Button>
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/requests/external"><Button variant="secondary" className="w-full sm:w-auto">Envíos externos</Button></Link>
+          <Link to="/requests/new">
+            <Button className="w-full sm:w-auto">
+              <Plus className="w-4 h-4 mr-2" /> Nueva solicitud
+            </Button>
+          </Link>
+        </div>
       </PageHeader>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

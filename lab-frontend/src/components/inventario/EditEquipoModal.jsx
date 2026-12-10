@@ -21,6 +21,7 @@ import {
 import Modal from '../ui/Modal';
 import { equipoService, ESTADOS_EQUIPO } from '../../services/equipoService';
 import Swal from 'sweetalert2';
+import api from '../../lib/axios';
 
 const toDateInput = (date) => {
   if (!date) return '';
@@ -40,6 +41,7 @@ export default function EditEquipoModal({ isOpen, onClose, equipo, onSaved }) {
     fechaCalibracion: '', estado: 'ACTIVO'
   });
   const [fotos, setFotos] = useState([]);
+  const [securePhotoUrl, setSecurePhotoUrl] = useState('');
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState({});
   const fileInputRef = useRef(null);
@@ -58,17 +60,32 @@ export default function EditEquipoModal({ isOpen, onClose, equipo, onSaved }) {
         fechaCalibracion: toDateInput(equipo.fechaCalibracion),
         estado: equipo.estado || 'ACTIVO'
       });
-      if (equipo.fotoUrl) {
-        setFotos([{
-          url: `${import.meta.env.VITE_API_URL || '/api'}${equipo.fotoUrl}`,
-          isExisting: true
-        }]);
-      } else {
-        setFotos([]);
-      }
+      setFotos(equipo.fotoUrl ? [{ isExisting: true }] : []);
       setErrors({});
     }
   }, [isOpen, equipo]);
+
+  useEffect(() => {
+    if (!isOpen || !equipo?.fotoUrl) {
+      setSecurePhotoUrl('');
+      return undefined;
+    }
+
+    let objectUrl;
+    let cancelled = false;
+    api.get(equipo.fotoUrl, { responseType: 'blob' }).then(({ data }) => {
+      if (cancelled) return;
+      objectUrl = URL.createObjectURL(data);
+      setSecurePhotoUrl(objectUrl);
+    }).catch(() => {
+      if (!cancelled) setSecurePhotoUrl('');
+    });
+
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [isOpen, equipo?.fotoUrl]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -436,7 +453,7 @@ export default function EditEquipoModal({ isOpen, onClose, equipo, onSaved }) {
               {fotos.map((foto, idx) => (
                 <div key={idx} className="relative group rounded-lg overflow-hidden border" style={{ borderColor: '#E5E5E5' }}>
                   <img
-                    src={foto.preview || foto.url}
+                    src={foto.preview || (foto.isExisting ? securePhotoUrl : '')}
                     alt={`Equipo ${idx + 1}`}
                     className="w-full h-24 object-cover"
                   />

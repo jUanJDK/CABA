@@ -15,6 +15,7 @@ import Modal from "../ui/Modal";
 import { reactivoService, UNIDADES } from "../../services/reactivoService";
 import { categoriaReactivoService } from "../../services/categoriaReactivoService";
 import Swal from "sweetalert2";
+import { compareQuantities } from "../../lib/reactivoUnits";
 
 export default function EditReactivoModal({
   isOpen,
@@ -110,6 +111,9 @@ export default function EditReactivoModal({
   };
 
   const unidadesDisponibles = Object.entries(UNIDADES);
+  const unidadBaseBloqueada = Boolean(reactivo && (
+    (reactivo._count?.movimientos || 0) > 0 || compareQuantities(reactivo.stockActual || '0', '0') !== 0
+  ));
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Editar Reactivo" size="md">
@@ -255,11 +259,13 @@ export default function EditReactivoModal({
               name="unidad"
               value={formData.unidad}
               onChange={handleChange}
+              disabled={unidadBaseBloqueada}
               className="w-full px-4 py-2.5 border rounded-xl focus:outline-none transition-all appearance-none cursor-pointer"
               style={{
                 borderColor: "#E5E5E5",
-                color: "#333333",
+                color: unidadBaseBloqueada ? "#888888" : "#333333",
                 fontFamily: "'Montserrat', sans-serif",
+                backgroundColor: unidadBaseBloqueada ? "#F5F5F5" : "#FFFFFF",
               }}
               onFocus={(e) => {
                 e.currentTarget.style.borderColor = "#009933";
@@ -277,7 +283,9 @@ export default function EditReactivoModal({
               ))}
             </select>
             <p className="text-xs mt-1" style={{ color: "#999999" }}>
-              Unidad de medida del reactivo
+              {unidadBaseBloqueada
+                ? "Bloqueada porque el reactivo ya tiene movimientos o stock"
+                : "Unidad base del stock; se bloqueará al registrar movimientos"}
             </p>
           </div>
         </div>
