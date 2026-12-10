@@ -479,7 +479,7 @@ export default function SampleAnalysesTable({
                               {analysis.result.archivos.map((archivo) => (
                                 <a
                                   key={archivo.id}
-                                  href={`http://localhost:4000${archivo.path}`}
+                                  href={`${import.meta.env.VITE_API_URL || '/api'}${archivo.path}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="flex items-center gap-2 text-sm font-medium transition-colors"

@@ -183,4 +183,4 @@ async function convertQuoteToRequest(quoteId, { samples }, userId) {
   });
 }
 
-module.exports = { convertQuoteToRequest };
+module.exports = { convertQuoteToRequest, generateSampleCode };

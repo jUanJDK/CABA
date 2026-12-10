@@ -1,0 +1,722 @@
+[
+  {
+    "area": "MICR",
+    "code": "001 MICR",
+    "name": "Aerobios mesófilos",
+    "priceExternal": "13.5",
+    "priceStudent": "6.75",
+    "isActive": true
+  },
+  {
+    "area": "MICR",
+    "code": "002 MICR",
+    "name": "Staphylococcus aureus",
+    "priceExternal": "16.97",
+    "priceStudent": "8.49",
+    "isActive": true
+  },
+  {
+    "area": "MICR",
+    "code": "003 MICR",
+    "name": "Enterobacterias",
+    "priceExternal": "14.22",
+    "priceStudent": "7.11",
+    "isActive": true
+  },
+  {
+    "area": "MICR",
+    "code": "004 MICR",
+    "name": "Coliformes totales y fecales",
+    "priceExternal": "16.97",
+    "priceStudent": "8.49",
+    "isActive": true
+  },
+  {
+    "area": "MICR",
+    "code": "005 MICR",
+    "name": "Salmonella",
+    "priceExternal": "13.55",
+    "priceStudent": "6.78",
+    "isActive": true
+  },
+  {
+    "area": "MICR",
+    "code": "006 MICR",
+    "name": "Mohos y Levaduras",
+    "priceExternal": "12.07",
+    "priceStudent": "6.04",
+    "isActive": true
+  },
+  {
+    "area": "BROM",
+    "code": "001 BROM",
+    "name": "Análisis proximal completo",
+    "priceExternal": "40",
+    "priceStudent": "20",
+    "isActive": true
+  },
+  {
+    "area": "BROM",
+    "code": "002 BROM",
+    "name": "Proteína",
+    "priceExternal": "12",
+    "priceStudent": "6",
+    "isActive": true
+  },
+  {
+    "area": "BROM",
+    "code": "003 BROM",
+    "name": "Grasas (Extracto etereo )",
+    "priceExternal": "13.76",
+    "priceStudent": "6.88",
+    "isActive": true
+  },
+  {
+    "area": "BROM",
+    "code": "004 BROM",
+    "name": "Humedad y materia seca",
+    "priceExternal": "6.44",
+    "priceStudent": "3.22",
+    "isActive": true
+  },
+  {
+    "area": "BROM",
+    "code": "005 BROM",
+    "name": "Fibra cruda",
+    "priceExternal": "11",
+    "priceStudent": "5.5",
+    "isActive": true
+  },
+  {
+    "area": "BROM",
+    "code": "006 BROM",
+    "name": "FDN y FDA",
+    "priceExternal": "14",
+    "priceStudent": "7",
+    "isActive": true
+  },
+  {
+    "area": "BROM",
+    "code": "007 BROM",
+    "name": "Cenizas",
+    "priceExternal": "11.9",
+    "priceStudent": "5.95",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "001 FQM",
+    "name": "Acidez",
+    "priceExternal": "6.01",
+    "priceStudent": "3.01",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "002 FQM",
+    "name": "Contenido de etanol",
+    "priceExternal": "3.55",
+    "priceStudent": "1.78",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "003 FQM",
+    "name": "Sólidos solubles (BRIX)",
+    "priceExternal": "3.65",
+    "priceStudent": "1.83",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "004 FQM",
+    "name": "pH",
+    "priceExternal": "3.86",
+    "priceStudent": "1.93",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "005 FQM",
+    "name": "Capacidad Antioxidante- ABTS (eq TROLOX)",
+    "priceExternal": "14",
+    "priceStudent": "7",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "006 FQM",
+    "name": "Capacidad Antioxidante- DPPH (eq TROLOX)",
+    "priceExternal": "14",
+    "priceStudent": "7",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "007 FQM",
+    "name": "Capacidad Antioxidante- ABTS (IC50)",
+    "priceExternal": "25",
+    "priceStudent": "12.5",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "008 FQM",
+    "name": "Capacidad Antioxidante- DPPH (IC50)",
+    "priceExternal": "25",
+    "priceStudent": "12.5",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "009 FQM",
+    "name": "Turbidez",
+    "priceExternal": "3",
+    "priceStudent": "1.5",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "010 FQM",
+    "name": "Viscosidad",
+    "priceExternal": "3",
+    "priceStudent": "1.5",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "011 FQM",
+    "name": "Color CIELab",
+    "priceExternal": "3",
+    "priceStudent": "1.5",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "012 FQM",
+    "name": "Densidad",
+    "priceExternal": "3",
+    "priceStudent": "1.5",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "013 FQM",
+    "name": "Índice de peróxido",
+    "priceExternal": "10",
+    "priceStudent": "5",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "014 FQM",
+    "name": "Índice de saponificación",
+    "priceExternal": "13",
+    "priceStudent": "6.5",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "015 FQM",
+    "name": "Índice de yodo",
+    "priceExternal": "13",
+    "priceStudent": "6.5",
+    "isActive": true
+  },
+  {
+    "area": "MICR",
+    "code": "007 MICR",
+    "name": "Antibiograma (por tratamiento)",
+    "priceExternal": "9",
+    "priceStudent": "4.5",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "016 FQM",
+    "name": "Tamaño de partícula",
+    "priceExternal": "5",
+    "priceStudent": "2.5",
+    "isActive": true
+  },
+  {
+    "area": "MICR",
+    "code": "016 MICR",
+    "name": "Listeria",
+    "priceExternal": "13",
+    "priceStudent": "6.5",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "026 FQM",
+    "name": "Fenoles Totales",
+    "priceExternal": "11",
+    "priceStudent": "5.5",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "027 FQM",
+    "name": "Hierro (espectrofotométrico)",
+    "priceExternal": "10",
+    "priceStudent": "5",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "028 FQM",
+    "name": "Zinc",
+    "priceExternal": "10",
+    "priceStudent": "5",
+    "isActive": true
+  },
+  {
+    "area": "MICR",
+    "code": "017 MICR",
+    "name": "Anaerobios mesófilos",
+    "priceExternal": "12.28",
+    "priceStudent": "6.14",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "030 FQM",
+    "name": "FDN FDA LDA",
+    "priceExternal": "20",
+    "priceStudent": "10",
+    "isActive": true
+  },
+  {
+    "area": "MICR",
+    "code": "040 MICR",
+    "name": "E. coli",
+    "priceExternal": "12",
+    "priceStudent": "6",
+    "isActive": true
+  },
+  {
+    "area": "ECOT",
+    "code": "050 ECOT",
+    "name": "Toxicidad Resazurina method",
+    "priceExternal": "18",
+    "priceStudent": "9",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "018 FQM",
+    "name": "Screening fitoquímico",
+    "priceExternal": "20",
+    "priceStudent": "10",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "019 FQM",
+    "name": "Alcaloides y taninos",
+    "priceExternal": "3",
+    "priceStudent": "1.5",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "020 FQM",
+    "name": "Carbonatación",
+    "priceExternal": "8",
+    "priceStudent": "4",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "021 FQM",
+    "name": "Azúcares reductores",
+    "priceExternal": "11.5",
+    "priceStudent": "5.75",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "055 FQM",
+    "name": "Nitrato",
+    "priceExternal": "8",
+    "priceStudent": "4",
+    "isActive": true
+  },
+  {
+    "area": "LDV",
+    "code": "088 LDV",
+    "name": "Digestibilidad Rumiantes in vitro",
+    "priceExternal": "14.66",
+    "priceStudent": "7.33",
+    "isActive": true
+  },
+  {
+    "area": "BROM",
+    "code": "111 BROM",
+    "name": "Nitrógeno Básico Volatil Total",
+    "priceExternal": "12",
+    "priceStudent": "6",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "112 FQM",
+    "name": "Almidón por titulación",
+    "priceExternal": "10",
+    "priceStudent": "5",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "1105 FQM",
+    "name": "Carbohidratos Fenol-Sulfúrico",
+    "priceExternal": "14",
+    "priceStudent": "7",
+    "isActive": true
+  },
+  {
+    "area": "MICR",
+    "code": "1115 MICR",
+    "name": "coliformes __",
+    "priceExternal": "10",
+    "priceStudent": "5",
+    "isActive": false
+  },
+  {
+    "area": "MICR",
+    "code": "150 MICR",
+    "name": "BAL",
+    "priceExternal": "15",
+    "priceStudent": "7.5",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "155 FQM",
+    "name": "Vitamina C",
+    "priceExternal": "12",
+    "priceStudent": "6",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "156 FQM",
+    "name": "Flavonoides",
+    "priceExternal": "10",
+    "priceStudent": "5",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "157 FQM",
+    "name": "Proteína Biuret",
+    "priceExternal": "9",
+    "priceStudent": "4.5",
+    "isActive": true
+  },
+  {
+    "area": "FQMA",
+    "code": "158 FQMA",
+    "name": "Dureza en agua",
+    "priceExternal": "14.11",
+    "priceStudent": "7.06",
+    "isActive": true
+  },
+  {
+    "area": "FQMA",
+    "code": "159 FQMA",
+    "name": "Nitrito",
+    "priceExternal": "6",
+    "priceStudent": "3",
+    "isActive": true
+  },
+  {
+    "area": "FQMA",
+    "code": "160 FQMA",
+    "name": "Nitrato",
+    "priceExternal": "8.24",
+    "priceStudent": "4.12",
+    "isActive": true
+  },
+  {
+    "area": "FQMA",
+    "code": "161 FQMA",
+    "name": "Fosfato",
+    "priceExternal": "3",
+    "priceStudent": "1.5",
+    "isActive": true
+  },
+  {
+    "area": "FQMA",
+    "code": "162 FQMA",
+    "name": "Cloruros",
+    "priceExternal": "10",
+    "priceStudent": "5",
+    "isActive": true
+  },
+  {
+    "area": "FQMA",
+    "code": "163 FQMA",
+    "name": "DBO5",
+    "priceExternal": "15",
+    "priceStudent": "7.5",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "164 FQM",
+    "name": "DQO",
+    "priceExternal": "14.8",
+    "priceStudent": "7.4",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "165 FQM",
+    "name": "Alcalinidad",
+    "priceExternal": "3",
+    "priceStudent": "1.5",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "166 FQM",
+    "name": "Manganeso",
+    "priceExternal": "10",
+    "priceStudent": "5",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "167 FQM",
+    "name": "TOC",
+    "priceExternal": "33.37",
+    "priceStudent": "16.69",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "168 FQM",
+    "name": "Amonio en agua NH4",
+    "priceExternal": "12.89",
+    "priceStudent": "6.45",
+    "isActive": true
+  },
+  {
+    "area": "MICR",
+    "code": "169 MICR",
+    "name": "Clostridium S reductores",
+    "priceExternal": "16",
+    "priceStudent": "8",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "170 FQM",
+    "name": "Holocelulosa",
+    "priceExternal": "4",
+    "priceStudent": "2",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "171 FQM",
+    "name": "Pectina",
+    "priceExternal": "5",
+    "priceStudent": "2.5",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "172 FQM",
+    "name": "Paquete metoxilo/esterificación/P.E",
+    "priceExternal": "12",
+    "priceStudent": "6",
+    "isActive": true
+  },
+  {
+    "area": "MICR",
+    "code": "177 MICR",
+    "name": "Vibrios cholera",
+    "priceExternal": "10",
+    "priceStudent": "5",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "178 FQM",
+    "name": "B1,B2,B3,B6",
+    "priceExternal": "30",
+    "priceStudent": "15",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "1555 FQM",
+    "name": "Acidez volátil",
+    "priceExternal": "3",
+    "priceStudent": "1.5",
+    "isActive": true
+  },
+  {
+    "area": "DIV",
+    "code": "0554dv",
+    "name": "Digestibilidad Rumiantes in vivo",
+    "priceExternal": "9.1",
+    "priceStudent": "4.55",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "225 FQM",
+    "name": "Materia orgánica",
+    "priceExternal": "12",
+    "priceStudent": "6",
+    "isActive": true
+  },
+  {
+    "area": "FQM",
+    "code": "FQM266",
+    "name": "Cafeina",
+    "priceExternal": "16",
+    "priceStudent": "8",
+    "isActive": true
+  },
+  {
+    "area": "AS",
+    "code": "AS001",
+    "name": "Dureza (TPA)",
+    "priceExternal": "6",
+    "priceStudent": "3",
+    "isActive": true
+  },
+  {
+    "area": "AS",
+    "code": "AS002",
+    "name": "Adhesividad",
+    "priceExternal": "6",
+    "priceStudent": "3",
+    "isActive": true
+  },
+  {
+    "area": "AS",
+    "code": "AS003",
+    "name": "Cohesividad",
+    "priceExternal": "6",
+    "priceStudent": "3",
+    "isActive": true
+  },
+  {
+    "area": "AS",
+    "code": "AS004",
+    "name": "Elasticidad",
+    "priceExternal": "6",
+    "priceStudent": "3",
+    "isActive": true
+  },
+  {
+    "area": "AS",
+    "code": "AS005",
+    "name": "Gomosidad",
+    "priceExternal": "6",
+    "priceStudent": "3",
+    "isActive": true
+  },
+  {
+    "area": "AS",
+    "code": "AS006",
+    "name": "Fragilidad",
+    "priceExternal": "6",
+    "priceStudent": "3",
+    "isActive": true
+  },
+  {
+    "area": "AS",
+    "code": "AS007",
+    "name": "Masticabilidad",
+    "priceExternal": "6",
+    "priceStudent": "3",
+    "isActive": true
+  },
+  {
+    "area": "BT",
+    "code": "BT001",
+    "name": "Actividad enzimática",
+    "priceExternal": "16",
+    "priceStudent": "8",
+    "isActive": true
+  },
+  {
+    "area": "DIV",
+    "code": "div 1",
+    "name": "FDN",
+    "priceExternal": "9",
+    "priceStudent": "4.5",
+    "isActive": true
+  },
+  {
+    "area": "DIV",
+    "code": "div2",
+    "name": "FDA",
+    "priceExternal": "9",
+    "priceStudent": "4.5",
+    "isActive": true
+  },
+  {
+    "area": "LAB",
+    "code": "LAB225",
+    "name": "Antocianinas",
+    "priceExternal": "10",
+    "priceStudent": "5",
+    "isActive": true
+  },
+  {
+    "area": "FQA",
+    "code": "FQA",
+    "name": "Sulfato",
+    "priceExternal": "12",
+    "priceStudent": "6",
+    "isActive": true
+  },
+  {
+    "area": "CAROTE",
+    "code": "Carote001",
+    "name": "Carotenoides ( n-Hexano)",
+    "priceExternal": "13",
+    "priceStudent": "6.5",
+    "isActive": true
+  },
+  {
+    "area": "QUIM",
+    "code": "QUIM008",
+    "name": "Taninos Totales",
+    "priceExternal": "13",
+    "priceStudent": "6.5",
+    "isActive": true
+  },
+  {
+    "area": "MICR",
+    "code": "MIC009",
+    "name": "Pseudomonas",
+    "priceExternal": "12",
+    "priceStudent": "6",
+    "isActive": true
+  },
+  {
+    "area": "DIV",
+    "code": "DIV 005",
+    "name": "Determinación de cinética de gases",
+    "priceExternal": "12",
+    "priceStudent": "6",
+    "isActive": true
+  },
+  {
+    "area": "DIV",
+    "code": "DIV 006",
+    "name": "Digestibilidad in vitro",
+    "priceExternal": "18",
+    "priceStudent": "9",
+    "isActive": true
+  }
+]

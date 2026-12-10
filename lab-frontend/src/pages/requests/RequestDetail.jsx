@@ -1,5 +1,5 @@
 // pages/requests/RequestDetail.jsx
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -13,11 +13,13 @@ import {
   CheckCircle,
   XCircle,
   AlertCircle,
+  Download,
 } from "lucide-react";
 import { requestService } from "../../services/requestService";
 import { formatDate } from "../../lib/utils";
 import Button from "../../components/ui/Button";
 import Badge from "../../components/ui/Badge";
+import Swal from "sweetalert2";
 
 const statusLabels = {
   OPEN: "Abierta",
@@ -40,6 +42,21 @@ const sampleStatusLabels = {
   TERMINADO: "Terminado",
 };
 
+function DetailField({ label, value }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-xs font-medium uppercase tracking-wider mb-1" style={{ color: '#777777' }}>{label}</p>
+      <p className="text-sm break-words" style={{ color: '#333333' }}>{value || '—'}</p>
+    </div>
+  );
+}
+
+function displayDate(value) {
+  if (!value) return '—';
+  const date = new Date(`${String(value).slice(0, 10)}T12:00:00`);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString('es-EC');
+}
+
 export default function RequestDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -47,12 +64,9 @@ export default function RequestDetail() {
   const [request, setRequest] = useState(null);
   const [samples, setSamples] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
-  useEffect(() => {
-    loadRequestData();
-  }, [id]);
-
-  const loadRequestData = async () => {
+  const loadRequestData = useCallback(async () => {
     try {
       const [requestRes, samplesRes] = await Promise.all([
         requestService.getById(id),
@@ -65,6 +79,34 @@ export default function RequestDetail() {
       // Error cargando solicitud
     } finally {
       setLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    loadRequestData();
+  }, [loadRequestData]);
+
+  const downloadRequestPdf = async () => {
+    setDownloadingPdf(true);
+    try {
+      const response = await requestService.downloadPdf(id);
+      const url = URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `solicitud-${request.requestNumber}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      await Swal.fire({
+        icon: 'error',
+        title: 'No se pudo generar el PDF',
+        text: error.response?.data?.message || 'Inténtalo de nuevo más tarde.',
+        confirmButtonColor: '#009933',
+      });
+    } finally {
+      setDownloadingPdf(false);
     }
   };
 
@@ -207,6 +249,53 @@ export default function RequestDetail() {
         </div>
       </div>
 
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="bg-white rounded-2xl border p-6 shadow-sm space-y-5" style={{ borderColor: '#E5E5E5' }}>
+          <h2 className="text-lg font-semibold" style={{ color: '#009933' }}>Datos guardados del solicitante</h2>
+          <div className="grid sm:grid-cols-2 gap-4">
+            <DetailField label="Persona o empresa" value={request.solicitanteNombre || request.client} />
+            <DetailField label="Cédula / RUC" value={request.solicitanteCedula} />
+            <DetailField label="Dirección" value={request.solicitanteDireccion} />
+            <DetailField label="Ciudad" value={request.solicitanteCiudad} />
+            <DetailField label="Provincia" value={request.solicitanteProvincia} />
+            <DetailField label="Cantón" value={request.solicitanteCanton} />
+            <DetailField label="Teléfono" value={request.solicitanteTelefono} />
+            <DetailField label="Correo" value={request.solicitanteCorreo} />
+            <DetailField label="Tema de investigación" value={request.temaInvestigacion} />
+            <DetailField label="Tutor" value={request.tutor} />
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl border p-6 shadow-sm space-y-5" style={{ borderColor: '#E5E5E5' }}>
+          <h2 className="text-lg font-semibold" style={{ color: '#009933' }}>Datos compartidos de las muestras</h2>
+          <div className="grid sm:grid-cols-2 gap-4">
+            <DetailField label="Conservación" value={request.conservacion} />
+            <DetailField label="Tipo de muestra" value={request.tipoMuestra} />
+            <DetailField label="Provincia de procedencia" value={request.procedenciaProvincia} />
+            <DetailField label="Cantón de procedencia" value={request.procedenciaCanton} />
+            <DetailField label="Parroquia" value={request.procedenciaParroquia} />
+            <DetailField label="Responsable de toma" value={request.responsableToma} />
+            <DetailField label="Fecha de toma" value={displayDate(request.fechaToma)} />
+            <DetailField label="Envase" value={request.envase} />
+            <DetailField label="Cantidad por envase" value={request.cantidadPorEnvase} />
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl border p-6 shadow-sm space-y-5 lg:col-span-2" style={{ borderColor: '#E5E5E5' }}>
+          <h2 className="text-lg font-semibold" style={{ color: '#009933' }}>Recepción y aceptación</h2>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <DetailField label="Fecha de recepción" value={displayDate(request.fechaRecepcion)} />
+            <DetailField label="Número de muestras" value={request.numeroMuestras ?? samples.length} />
+            <DetailField label="Recibido por" value={request.recibidoPorNombre} />
+            <DetailField label="Receptado por (laboratorio)" value={request.receptadoPor?.fullName} />
+            <DetailField label="Entregado por" value={request.entregadoPorNombre} />
+            <DetailField label="Cédula de quien entrega" value={request.entregadoPorCedula} />
+            <DetailField label="Aceptación" value={request.aceptada == null ? '—' : request.aceptada ? 'Sí' : 'No'} />
+            <DetailField label="Observaciones" value={request.observaciones} />
+          </div>
+        </div>
+      </div>
+
       {/* Muestras Registradas */}
       <div className="bg-white rounded-2xl border p-6 shadow-sm" style={{ borderColor: '#E5E5E5' }}>
         <div className="flex items-center justify-between mb-6">
@@ -260,6 +349,22 @@ export default function RequestDetail() {
                     </p>
                   )}
 
+                  {(sample.lote || sample.fechaElaboracion) && (
+                    <div className="mt-3 text-xs space-y-1" style={{ color: '#666666' }}>
+                      {sample.lote && <p><span className="font-medium">Lote:</span> {sample.lote}</p>}
+                      {sample.fechaElaboracion && <p><span className="font-medium">Elaboración:</span> {displayDate(sample.fechaElaboracion)}</p>}
+                    </div>
+                  )}
+
+                  {sample.services?.length > 0 && (
+                    <div className="mt-3">
+                      <p className="text-xs font-medium mb-1" style={{ color: '#666666' }}>Análisis solicitados</p>
+                      <ul className="text-xs space-y-1" style={{ color: '#555555' }}>
+                        {sample.services.map((service) => <li key={service.id}>• {service.serviceName}</li>)}
+                      </ul>
+                    </div>
+                  )}
+
                   <div className="flex items-center justify-between mt-4">
                     <Badge variant={
                       sample.status === 'EN_COLA' ? 'utm_gray' :
@@ -311,7 +416,7 @@ export default function RequestDetail() {
               <p className="text-sm font-medium" style={{ color: '#333333' }}>
                 {samples.length} muestras registradas
               </p>
-              <p className="text-xs" style={{ color: '#666666' }}>Al momento de la conversión</p>
+              <p className="text-xs" style={{ color: '#666666' }}>Al momento del registro</p>
             </div>
           </div>
         </div>
@@ -319,6 +424,10 @@ export default function RequestDetail() {
 
       {/* Botón para acciones adicionales */}
       <div className="flex justify-end gap-3">
+        <Button onClick={downloadRequestPdf} disabled={downloadingPdf}>
+          <Download className="w-4 h-4 mr-2" />
+          {downloadingPdf ? 'Generando PDF...' : 'Descargar solicitud PDF'}
+        </Button>
         <Button 
           variant="secondary" 
           onClick={() => navigate("/production")}

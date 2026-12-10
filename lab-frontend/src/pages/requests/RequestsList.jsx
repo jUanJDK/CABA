@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Eye, ClipboardList, Search, ArrowUpDown, Calendar,
+  Eye, ClipboardList, Search, ArrowUpDown, Calendar, Plus,
   Users, FileText, Package, Clock, PlayCircle, CheckCircle, XCircle,
 } from 'lucide-react';
 import { requestService } from '../../services/requestService';
@@ -76,7 +76,13 @@ export default function RequestsList() {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
-      <PageHeader icon={ClipboardList} title="Solicitudes" subtitle="Gestiona las solicitudes de análisis" />
+      <PageHeader icon={ClipboardList} title="Solicitudes" subtitle="Gestiona las solicitudes de análisis">
+        <Link to="/requests/new">
+          <Button className="w-full sm:w-auto">
+            <Plus className="w-4 h-4 mr-2" /> Nueva solicitud
+          </Button>
+        </Link>
+      </PageHeader>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard icon={ClipboardList} label="Total"       value={requests.length}                                        variant="green" />
@@ -136,7 +142,7 @@ export default function RequestsList() {
           description={
             searchTerm || filterStatus !== 'ALL'
               ? 'No se encontraron resultados para tu búsqueda'
-              : 'Las solicitudes aparecerán cuando conviertas una cotización'
+              : 'Registra una solicitud directa o conviértela desde una cotización'
           }
         />
       ) : (

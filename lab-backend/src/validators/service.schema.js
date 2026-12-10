@@ -1,9 +1,14 @@
 const { z } = require("zod");
 
+const SERVICE_AREAS = [
+  "MICR", "BROM", "FQM", "ECOT", "LDV", "FQMA", "DIV",
+  "AS", "BT", "LAB", "FQA", "CAROTE", "QUIM",
+];
+
 const decimalLike = z.union([z.number(), z.string().regex(/^\d+(\.\d+)?$/)]);
 
 const createServiceSchema = z.object({
-  code: z.string().min(2),
+  area: z.enum(SERVICE_AREAS),
   name: z.string().min(2),
   priceExternal: decimalLike,
   priceStudent: decimalLike,
@@ -12,4 +17,4 @@ const createServiceSchema = z.object({
 
 const updateServiceSchema = createServiceSchema.partial();
 
-module.exports = { createServiceSchema, updateServiceSchema };
+module.exports = { createServiceSchema, updateServiceSchema, SERVICE_AREAS };

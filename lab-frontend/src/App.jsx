@@ -17,6 +17,7 @@ import NewQuote from "./pages/quotes/NewQuote";
 // Módulo Solicitudes
 import RequestsList from "./pages/requests/RequestsList";
 import RequestDetail from "./pages/requests/RequestDetail";
+import NewRequest from "./pages/requests/NewRequest";
 
 // Módulo Producción
 import ProductionKanban from "./pages/production/ProductionKanban";
@@ -129,6 +130,7 @@ function App() {
         <Route path="quotes/:id" element={<SoloAdmin><QuoteDetail /></SoloAdmin>} />
 
         <Route path="requests" element={<SoloAdmin><RequestsList /></SoloAdmin>} />
+        <Route path="requests/new" element={<SoloAdmin><NewRequest /></SoloAdmin>} />
         <Route path="requests/:id" element={<SoloAdmin><RequestDetail /></SoloAdmin>} />
 
         {/* CATÁLOGOS - Solo admin */}

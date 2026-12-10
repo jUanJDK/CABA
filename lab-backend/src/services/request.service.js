@@ -1,4 +1,5 @@
 const { prisma } = require("../db/prisma");
+const { generateSampleCode: generateLabSampleCode } = require("./quoteConvert.service");
 
 function pad(n, len = 4) {
   return String(n).padStart(len, "0");
@@ -81,6 +82,7 @@ async function getSamplesByRequestId(requestId) {
     where: { requestId: numericId },
     orderBy: { createdAt: "desc" },
     include: {
+      services: { include: { service: { select: { id: true, name: true, code: true } } } },
     },
   });
 }
@@ -145,6 +147,145 @@ async function createRequest(
   });
 
   return created;
+}
+
+async function createDirectRequest(data, createdById) {
+  if (!createdById) {
+    const err = new Error("Usuario autenticado no válido");
+    err.statusCode = 401;
+    throw err;
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const client = await tx.client.findUnique({ where: { id: data.clientId } });
+    if (!client) {
+      const err = new Error("Cliente no existe");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const receiver = await tx.user.findFirst({
+      where: { id: data.receptadoPorId, isActive: true },
+      select: { id: true },
+    });
+    if (!receiver) {
+      const err = new Error("El usuario que recepta debe existir y estar activo");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const requestedServiceIds = [...new Set(data.samples.flatMap((sample) => sample.serviceIds))];
+    const availableServices = await tx.service.findMany({
+      where: { id: { in: requestedServiceIds }, isActive: true },
+      select: { id: true },
+    });
+    const availableServiceIds = new Set(availableServices.map((service) => service.id));
+    const invalidServiceIds = requestedServiceIds.filter((id) => !availableServiceIds.has(id));
+    if (invalidServiceIds.length > 0) {
+      const err = new Error("Uno o más análisis no existen o están inactivos en el catálogo");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    let requestNumber;
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const candidate = await nextRequestNumber();
+      const existing = await tx.request.findUnique({
+        where: { requestNumber: candidate },
+        select: { id: true },
+      });
+      if (!existing) {
+        requestNumber = candidate;
+        break;
+      }
+    }
+    if (!requestNumber) {
+      const err = new Error("No se pudo generar un número único para la solicitud");
+      err.statusCode = 503;
+      throw err;
+    }
+
+    const request = await tx.request.create({
+      data: {
+        requestNumber,
+        clientId: client.id,
+        status: "OPEN",
+        solicitanteNombre: client.name,
+        solicitanteCedula: client.cedula,
+        solicitanteDireccion: client.address,
+        solicitanteCiudad: client.city,
+        solicitanteProvincia: data.solicitanteProvincia || null,
+        solicitanteCanton: data.solicitanteCanton || null,
+        solicitanteTelefono: client.phone,
+        solicitanteCorreo: client.email,
+        temaInvestigacion: data.temaInvestigacion || null,
+        tutor: data.tutor || null,
+        conservacion: data.conservacion,
+        procedenciaProvincia: data.procedenciaProvincia,
+        procedenciaCanton: data.procedenciaCanton,
+        procedenciaParroquia: data.procedenciaParroquia || null,
+        responsableToma: data.responsableToma || null,
+        fechaToma: data.fechaToma ? new Date(`${data.fechaToma}T00:00:00.000Z`) : null,
+        tipoMuestra: data.tipoMuestra,
+        envase: data.envase || null,
+        cantidadPorEnvase: data.cantidadPorEnvase || null,
+        observaciones: data.observaciones || null,
+        recibidoPorNombre: data.recibidoPorNombre || null,
+        entregadoPorNombre: data.entregadoPorNombre || null,
+        entregadoPorCedula: data.entregadoPorCedula || null,
+        receptadoPorId: receiver.id,
+        aceptada: data.aceptada,
+        fechaRecepcion: new Date(`${data.fechaRecepcion}T00:00:00.000Z`),
+        numeroMuestras: data.samples.length,
+      },
+    });
+
+    for (const sampleData of data.samples) {
+      const sampleCode = await generateLabSampleCode(tx);
+      await tx.sample.create({
+        data: {
+          requestId: request.id,
+          sampleCode,
+          sampleName: sampleData.sampleName,
+          lote: sampleData.lote || null,
+          fechaElaboracion: sampleData.fechaElaboracion
+            ? new Date(`${sampleData.fechaElaboracion}T00:00:00.000Z`)
+            : null,
+          status: "EN_COLA",
+          history: {
+            create: [{
+              fromStatus: null,
+              toStatus: "EN_COLA",
+              changedBy: createdById,
+              note: "Recepción de muestra",
+            }],
+          },
+          services: {
+            create: sampleData.serviceIds.map((serviceId) => ({
+              serviceId,
+              repeticion: 1,
+              status: "PENDING",
+            })),
+          },
+        },
+      });
+    }
+
+    return tx.request.findUnique({
+      where: { id: request.id },
+      include: {
+        client: true,
+        receptadoPor: { select: { id: true, fullName: true, email: true } },
+        samples: {
+          orderBy: { createdAt: "asc" },
+          include: {
+            history: true,
+            services: { include: { service: true } },
+          },
+        },
+      },
+    });
+  });
 }
 
 // Listar muestras por estado con información de solicitud y cliente
@@ -294,6 +435,7 @@ async function getKanbanSamples() {
 
 module.exports = {
   createRequest,
+  createDirectRequest,
   listSamplesByStatus,
   getSampleById,
   changeSampleStatus,

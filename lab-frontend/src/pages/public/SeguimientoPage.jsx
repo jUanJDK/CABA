@@ -53,7 +53,7 @@ export default function SeguimientoPage() {
     setMounted(true);
     const load = async () => {
       try {
-        const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:4000";
+        const apiUrl = import.meta.env.VITE_API_URL || "/api";
         const response = await fetch(`${apiUrl}/public/samples/${sampleCode}`);
 
         if (response.status === 404) {

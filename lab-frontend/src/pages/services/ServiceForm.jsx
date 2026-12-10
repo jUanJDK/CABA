@@ -11,13 +11,17 @@ import {
   Tag,
   AlertCircle,
   CheckCircle,
-  Sparkles,
   Info
 } from 'lucide-react';
 import { serviceService } from '../../services/serviceService';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import Swal from 'sweetalert2';
+
+const SERVICE_GROUPS = [
+  'MICR', 'BROM', 'FQM', 'ECOT', 'LDV', 'FQMA', 'DIV',
+  'AS', 'BT', 'LAB', 'FQA', 'CAROTE', 'QUIM'
+];
 
 export default function ServiceForm() {
   const { id } = useParams();
@@ -26,6 +30,7 @@ export default function ServiceForm() {
 
   const [formData, setFormData] = useState({
     code: '',
+    area: '',
     name: '',
     priceExternal: '',
     priceStudent: '',
@@ -73,8 +78,8 @@ export default function ServiceForm() {
   const validate = () => {
     const newErrors = {};
     
-    if (!formData.code.trim()) {
-      newErrors.code = 'El código es obligatorio';
+    if (!isEditing && !formData.area) {
+      newErrors.area = 'Selecciona un grupo';
     }
     
     if (!formData.name.trim()) {
@@ -148,22 +153,6 @@ export default function ServiceForm() {
     }
   };
 
-  const generateCode = () => {
-    if (formData.name) {
-      const words = formData.name.split(' ');
-      let code = '';
-      
-      if (words.length === 1) {
-        code = words[0].substring(0, 4).toUpperCase();
-      } else {
-        code = words.map(word => word[0]).join('').toUpperCase();
-      }
-      
-      code += Math.floor(Math.random() * 1000);
-      setFormData(prev => ({ ...prev, code }));
-    }
-  };
-
   if (loading && isEditing) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
@@ -220,32 +209,35 @@ export default function ServiceForm() {
           </div>
         )}
 
-        {/* Código y Nombre */}
+        {/* Código, grupo y nombre */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="space-y-2">
             <Input
-              label="Código *"
+              label="Código"
               name="code"
-              value={formData.code}
-              onChange={handleChange}
-              error={errors.code}
-              required
+              value={isEditing ? formData.code : 'Se asignará al guardar'}
+              readOnly
               icon={Code}
-              placeholder="Ej: BIO001"
+              aria-label="Código de servicio, asignado automáticamente"
             />
-            {!isEditing && (
-              <button
-                type="button"
-                onClick={generateCode}
-                className="inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg transition-colors"
-                style={{ backgroundColor: '#E8F5E9', color: '#009933' }}
-                onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#D4EAD5'}
-                onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#E8F5E9'}
-              >
-                <Sparkles className="w-3 h-3" />
-                Generar código automático
-              </button>
-            )}
+            {!isEditing && <p className="text-xs text-gray-500">El servidor asignará el correlativo del grupo.</p>}
+          </div>
+
+          <div className="space-y-2">
+            <label className="block text-sm font-medium mb-1" style={{ color: '#666666' }} htmlFor="area">Grupo *</label>
+            <select
+              id="area"
+              name="area"
+              value={formData.area || ''}
+              onChange={handleChange}
+              required={!isEditing}
+              className="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2"
+              style={{ borderColor: errors.area ? '#FECACA' : '#E5E5E5', color: '#333333' }}
+            >
+              <option value="">Selecciona un grupo</option>
+              {SERVICE_GROUPS.map((group) => <option key={group} value={group}>{group}</option>)}
+            </select>
+            {errors.area && <p className="text-sm text-red-600">{errors.area}</p>}
           </div>
           
           <Input

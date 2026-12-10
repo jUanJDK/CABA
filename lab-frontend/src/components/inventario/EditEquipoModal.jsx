@@ -60,7 +60,7 @@ export default function EditEquipoModal({ isOpen, onClose, equipo, onSaved }) {
       });
       if (equipo.fotoUrl) {
         setFotos([{
-          url: `${import.meta.env.VITE_API_URL || 'http://localhost:4000'}${equipo.fotoUrl}`,
+          url: `${import.meta.env.VITE_API_URL || '/api'}${equipo.fotoUrl}`,
           isExisting: true
         }]);
       } else {

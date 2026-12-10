@@ -1,5 +1,39 @@
 const { z } = require("zod");
 
+const optionalText = (max = 500) => z.string().trim().max(max).optional().nullable();
+const optionalDate = z.iso.date().optional().nullable();
+
+const createDirectRequestSchema = z.object({
+  clientId: z.string().uuid(),
+  solicitanteProvincia: z.string().trim().min(1).max(200),
+  solicitanteCanton: z.string().trim().min(1).max(200),
+  temaInvestigacion: optionalText(2000),
+  tutor: optionalText(),
+  conservacion: z.enum(["AMBIENTE", "REFRIGERADA", "CONGELADA"]),
+  procedenciaProvincia: z.string().trim().min(1).max(200),
+  procedenciaCanton: z.string().trim().min(1).max(200),
+  procedenciaParroquia: optionalText(200),
+  responsableToma: optionalText(300),
+  fechaToma: optionalDate,
+  tipoMuestra: z.string().trim().min(1).max(300),
+  envase: optionalText(300),
+  cantidadPorEnvase: optionalText(200),
+  observaciones: optionalText(5000),
+  recibidoPorNombre: optionalText(300),
+  entregadoPorNombre: optionalText(300),
+  entregadoPorCedula: optionalText(30),
+  receptadoPorId: z.string().uuid(),
+  aceptada: z.boolean(),
+  fechaRecepcion: z.iso.date(),
+  samples: z.array(z.object({
+    sampleName: z.string().trim().min(1).max(300),
+    lote: optionalText(300),
+    fechaElaboracion: optionalDate,
+    serviceIds: z.array(z.string().uuid()).min(1)
+      .refine((ids) => new Set(ids).size === ids.length, "No repitas un análisis en la misma muestra"),
+  })).min(1),
+});
+
 const createRequestSchema = z.object({
   clientId: z.string().uuid(),
   quoteId: z.string().uuid().optional().nullable(),
@@ -11,4 +45,4 @@ const createRequestSchema = z.object({
   ).min(1),
 });
 
-module.exports = { createRequestSchema };
+module.exports = { createRequestSchema, createDirectRequestSchema };

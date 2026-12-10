@@ -66,7 +66,7 @@ export default function Navbar() {
     if (!token) return;
 
     const connect = () => {
-      const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:4000";
+      const apiUrl = import.meta.env.VITE_API_URL || "/api";
       const es = new EventSource(
         `${apiUrl}/notifications/stream?token=${token}`,
       );

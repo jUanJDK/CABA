@@ -25,6 +25,7 @@ model User {
   analysesAssigned  SampleService[]
   mensajesEnviados  Mensaje[] @relation("MensajesEnviados")  
   mensajesRecibidos Mensaje[] @relation("MensajesRecibidos")
+  solicitudesReceptadas Request[] @relation("RequestReceptadoPor")
 }
 
 model Client {
@@ -50,6 +51,7 @@ model Client {
 model Service {
   id            String   @id @default(uuid())
   code          String   @unique
+  area          String?
   name          String
   priceExternal Decimal
   priceStudent  Decimal
@@ -148,6 +150,38 @@ model Request {
 
   status RequestStatus @default(OPEN)
 
+  // Datos del cliente copiados al crear la solicitud
+  solicitanteNombre      String?
+  solicitanteCedula      String?
+  solicitanteDireccion   String?
+  solicitanteCiudad      String?
+  solicitanteProvincia   String?
+  solicitanteCanton      String?
+  solicitanteTelefono    String?
+  solicitanteCorreo      String?
+
+  // Datos generales de investigación y de la recepción de muestras
+  temaInvestigacion      String?
+  tutor                  String?
+  conservacion           String?
+  procedenciaProvincia   String?
+  procedenciaCanton      String?
+  procedenciaParroquia   String?
+  responsableToma        String?
+  fechaToma              DateTime? @db.Date
+  tipoMuestra            String?
+  envase                 String?
+  cantidadPorEnvase      String?
+  observaciones          String?
+  recibidoPorNombre      String?
+  entregadoPorNombre     String?
+  entregadoPorCedula     String?
+  receptadoPorId         String?
+  receptadoPor           User?     @relation("RequestReceptadoPor", fields: [receptadoPorId], references: [id], onDelete: SetNull)
+  aceptada               Boolean?
+  fechaRecepcion         DateTime? @db.Date
+  numeroMuestras         Int?
+
   samples Sample[]
 
   createdAt DateTime @default(now())
@@ -155,6 +189,7 @@ model Request {
 
   @@index([clientId])
   @@index([quoteId])
+  @@index([receptadoPorId])
   @@index([createdAt])
 }
 
@@ -167,6 +202,8 @@ model Sample {
   sampleName        String?
   objetivoAnalisis  String? 
   cantidadRecibida  String? 
+  lote              String?
+  fechaElaboracion  DateTime? @db.Date
   receivedAt        DateTime @default(now())
 
   status SampleStatus @default(EN_COLA)

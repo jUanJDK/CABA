@@ -5,6 +5,7 @@ const adaptServiceFromBackend = (backendService) => {
   return {
     id: backendService.id,
     code: backendService.code,
+    area: backendService.area || '',
     name: backendService.name,
     priceExternal: parseFloat(backendService.priceExternal) || 0,
     priceStudent: parseFloat(backendService.priceStudent) || 0,
@@ -44,7 +45,7 @@ export const serviceService = {
 
   create: async (data) => {
     const cleanData = {
-      code: data.code,
+      area: data.area,
       name: data.name,
       priceExternal: data.priceExternal.toString(),
       priceStudent: data.priceStudent.toString(),
@@ -64,6 +65,8 @@ export const serviceService = {
     if (cleanData.priceStudent != null) {
       cleanData.priceStudent = cleanData.priceStudent.toString();
     }
+    delete cleanData.code;
+    if (!cleanData.area) delete cleanData.area;
 
     return await api.put(`/services/${id}`, cleanData);
   },
