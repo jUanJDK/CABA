@@ -1,0 +1,304 @@
+const { prisma } = require("../db/prisma");
+
+function pad(n, len = 4) {
+  return String(n).padStart(len, "0");
+}
+
+// Formato YYYYMMDD
+function ymd(d = new Date()) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}${m}${day}`;
+}
+
+// Generar un número de solicitud único con formato RQ-YYYYMMDD-XXXX
+async function nextRequestNumber() {
+  const rand = Math.floor(Math.random() * 9000) + 1000;
+  return `RQ-${ymd()}-${rand}`;
+}
+
+// Generar un código de muestra único basado en el número de solicitud y un índice
+async function generateSampleCode(requestNumber, index) {
+  return `${requestNumber}-S${pad(index, 2)}`;
+}
+
+// Listar solicitudes con búsqueda opcional por número de solicitud o nombre de cliente
+async function listRequests({ q, take = 20 } = {}) {
+  const where = q
+    ? {
+        OR: [
+          { requestNumber: { contains: q, mode: "insensitive" } },
+          { client: { name: { contains: q, mode: "insensitive" } } },
+        ],
+      }
+    : undefined;
+
+  return prisma.request.findMany({
+    where,
+    orderBy: { createdAt: "desc" },
+    take,
+    include: {
+      client: true,
+      quote: true,
+      samples: true,
+    },
+  });
+}
+
+// Obtener una solicitud por ID con sus relaciones
+async function getRequestById(id) {
+  const numericId = typeof id === "string" ? parseInt(id, 10) : id;
+  if (isNaN(numericId)) {
+    const err = new Error("ID de solicitud inválido");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  return prisma.request.findUnique({
+    where: { id: numericId },
+    include: {
+      client: true,
+      quote: true,
+      samples: {
+        orderBy: { createdAt: "desc" },
+      },
+    },
+  });
+}
+
+// Obtener muestras de una solicitud (si prefieres un endpoint separado)
+async function getSamplesByRequestId(requestId) {
+  const numericId =
+    typeof requestId === "string" ? parseInt(requestId, 10) : requestId;
+  if (isNaN(numericId)) {
+    const err = new Error("ID de solicitud inválido");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  return prisma.sample.findMany({
+    where: { requestId: numericId },
+    orderBy: { createdAt: "desc" },
+    include: {
+    },
+  });
+}
+
+// Crear una nueva solicitud con muestras asociadas
+async function createRequest(
+  { clientId, quoteId = null, samples = [] },
+  userId,
+) {
+  const client = await prisma.client.findUnique({ where: { id: clientId } });
+  if (!client) {
+    const err = new Error("Cliente no existe");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (quoteId) {
+    const q = await prisma.quote.findUnique({ where: { id: quoteId } });
+    if (!q) {
+      const err = new Error("Cotización no existe");
+      err.statusCode = 400;
+      throw err;
+    }
+  }
+
+  if (!samples.length) {
+    const err = new Error("Debes registrar al menos 1 muestra");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const requestNumber = await nextRequestNumber();
+
+  // Crear Request + Samples + Historial inicial EN_COLA
+  const created = await prisma.request.create({
+    data: {
+      requestNumber,
+      clientId,
+      quoteId,
+      status: "OPEN",
+      samples: {
+        create: samples.map((s, idx) => ({
+          sampleCode: `${requestNumber}-S${pad(idx + 1, 2)}`,
+          sampleName: s.sampleName ?? null,
+          objetivoAnalisis: s.objetivoAnalisis ?? null,
+          cantidadRecibida: s.cantidadRecibida ?? null,
+          status: "EN_COLA",
+          history: {
+            create: [
+              {
+                fromStatus: null,
+                toStatus: "EN_COLA",
+                changedBy: userId,
+                note: "Recepción de muestra",
+              },
+            ],
+          },
+        })),
+      },
+    },
+    include: { client: true, samples: { include: { history: true } } },
+  });
+
+  return created;
+}
+
+// Listar muestras por estado con información de solicitud y cliente
+async function listSamplesByStatus(status) {
+  return prisma.sample.findMany({
+    where: status ? { status } : undefined,
+    orderBy: { receivedAt: "desc" },
+    include: {
+      request: { include: { client: true } },
+    },
+  });
+}
+
+// Obtener una muestra por ID con su historial y datos relacionados
+async function getSampleById(id) {
+  const numericId = typeof id === "string" ? parseInt(id, 10) : id;
+  if (isNaN(numericId)) {
+    const err = new Error("ID de muestra inválido");
+    err.statusCode = 400;
+    throw err;
+  }
+  return prisma.sample.findUnique({
+    where: { id: numericId },
+    include: {
+      request: { include: { client: true } },
+      history: { orderBy: { changedAt: "desc" } },
+    },
+  });
+}
+
+// Cambiar el estado de una muestra con validación de transición y creación de historial
+async function changeSampleStatus(sampleId, toStatus, userId, note) {
+  const sample = await prisma.sample.findUnique({ where: { id: sampleId } });
+  if (!sample) {
+    const err = new Error("Muestra no encontrada");
+    err.statusCode = 404;
+    throw err;
+  }
+
+  // Reglas simples de transición (puedes endurecer luego)
+  const allowed = {
+    EN_COLA: ["EN_PROCESO"],
+    EN_PROCESO: ["LISTO_PARA_INFORME", "EN_COLA"],
+    LISTO_PARA_INFORME: ["TERMINADO", "EN_PROCESO"],
+    TERMINADO: [],
+  };
+
+  if (!allowed[sample.status].includes(toStatus)) {
+    const err = new Error(
+      `Transición inválida: ${sample.status} → ${toStatus}`,
+    );
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (toStatus === "LISTO_PARA_INFORME") {
+    const total = await prisma.sampleService.count({ where: { sampleId } });
+    if (total === 0) {
+      const err = new Error(
+        "No puedes pasar a LISTO_PARA_INFORME sin análisis asignados",
+      );
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const pending = await prisma.sampleService.count({
+      where: { sampleId, status: { not: "DONE" } },
+    });
+
+    if (pending > 0) {
+      const err = new Error(
+        "No puedes pasar a LISTO_PARA_INFORME: hay análisis pendientes",
+      );
+      err.statusCode = 400;
+      throw err;
+    }
+  }
+
+  const updated = await prisma.sample.update({
+    where: { id: sampleId },
+    data: {
+      status: toStatus,
+      history: {
+        create: [
+          {
+            fromStatus: sample.status,
+            toStatus,
+            changedBy: userId,
+            note: note ?? null,
+          },
+        ],
+      },
+    },
+    include: {
+      request: { include: { client: true } },
+      history: { orderBy: { changedAt: "desc" } },
+    },
+  });
+
+  return updated;
+}
+
+// Obtener todas las muestras agrupadas por estado para vista Kanban
+async function getKanbanSamples() {
+  const allSamples = await prisma.sample.findMany({
+    include: {
+      request: {
+        include: { client: true },
+      },
+      services: {
+        select: { status: true },
+      },
+    },
+    orderBy: { receivedAt: "asc" },
+  });
+
+  const grouped = {
+    EN_COLA: [],
+    EN_PROCESO: [],
+    LISTO_PARA_INFORME: [],
+    TERMINADO: [],
+  };
+
+  for (const sample of allSamples) {
+    const total = sample.services.length;
+    const completed = sample.services.filter((s) => s.status === "DONE").length;
+
+    const mapped = {
+      id: sample.id,
+      sampleCode: sample.sampleCode,
+      sampleName: sample.sampleName,
+      objetivoAnalisis: sample.objetivoAnalisis,
+      cantidadRecibida: sample.cantidadRecibida,
+      status: sample.status,
+      receivedAt: sample.receivedAt,
+      clientName: sample.request?.client?.name ?? null,
+      analysesProgress: total > 0 ? { total, completed } : null,
+    };
+
+    if (grouped[sample.status]) {
+      grouped[sample.status].push(mapped);
+    }
+  }
+
+  return grouped;
+}
+
+module.exports = {
+  createRequest,
+  listSamplesByStatus,
+  getSampleById,
+  changeSampleStatus,
+  listRequests,
+  getRequestById,
+  getSamplesByRequestId,
+  getKanbanSamples,
+};
