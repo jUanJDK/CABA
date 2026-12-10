@@ -2,6 +2,15 @@ const express = require("express");
 const cors = require("cors");
 const path = require("path");
 const fs = require("fs");
+const { authMiddleware } = require('./middlewares/auth.middleware');
+const { uploadAccessMiddleware } = require('./middlewares/uploadAccess.middleware');
+
+function requireUploadSessionHeader(req, res, next) {
+  if (!req.headers.authorization?.startsWith('Bearer ')) {
+    return res.status(401).json({ message: 'Inicia sesión para consultar este archivo' });
+  }
+  return next();
+}
 
 // Crear carpetas necesarias al arrancar
 const uploadDirs = [
@@ -31,14 +40,21 @@ const notificationRoutes = require("./routes/notification.routes");
 const documentoRoutes = require("./routes/documento.routes");
 const mensajeRoutes = require("./routes/mensaje.routes");
 const reportRoutes = require("./routes/report.routes");
-const publicRoutes = require("./routes/public.routes");
 const categoriaReactivoRoutes = require('./routes/categoriaReactivo.routes');
 const acuerdoRoutes = require('./routes/acuerdo.routes');
+const publicExternalRequestRoutes = require('./routes/publicExternalRequest.routes');
+const adminExternalRequestRoutes = require('./routes/adminExternalRequest.routes');
 
 
 const { errorMiddleware } = require("./middlewares/error.middleware");
 
 const app = express();
+
+const trustProxyHops = process.env.TRUST_PROXY_HOPS || '0';
+if (!/^\d+$/.test(trustProxyHops) || Number(trustProxyHops) > 10) {
+  throw new Error('TRUST_PROXY_HOPS debe ser un entero entre 0 y 10');
+}
+app.set('trust proxy', Number(trustProxyHops) || false);
 
 const corsOptions = {
   origin: [
@@ -53,10 +69,18 @@ const corsOptions = {
   allowedHeaders: ['Content-Type', 'Authorization'],
 };
 
-app.use("/uploads", express.static(path.join(__dirname, "../uploads")));
 app.use(cors(corsOptions));
+// Este router debe preceder al parser global para imponer un límite propio al formulario externo.
+app.use('/public/requests', publicExternalRequestRoutes);
 app.use(express.json());
 
+app.use(
+  "/uploads",
+  requireUploadSessionHeader,
+  authMiddleware,
+  uploadAccessMiddleware,
+  express.static(path.join(__dirname, "../uploads")),
+);
 app.get("/health", (req, res) => res.json({ ok: true }));
 
 app.use("/auth", authRoutes);
@@ -65,7 +89,6 @@ app.use("/services", serviceRoutes);
 app.use("/quotes", quoteRoutes);
 app.use("/requests", requestRoutes);
 app.use("/samples", sampleRoutes);
-app.use("/public", publicRoutes);
 app.use("/", sampleServiceRoutes);
 app.use("/quotes", quoteRoutes);
 app.use("/settings", settingsRoutes);
@@ -79,6 +102,7 @@ app.use("/documentos", documentoRoutes);
 app.use("/mensajes", mensajeRoutes);
 app.use("/reports", reportRoutes);
 app.use('/acuerdos', acuerdoRoutes);
+app.use('/admin/external-requests', adminExternalRequestRoutes);
 
 app.use(errorMiddleware);
 

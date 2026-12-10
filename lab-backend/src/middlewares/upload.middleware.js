@@ -1,17 +1,20 @@
 const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
+const { prisma } = require('../db/prisma');
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    // Usar sampleId de los params para organizar subcarpetas
-    const sampleId = req.params.id || "general";
-    const uploadDir = path.join(__dirname, "../../uploads/evidencias", `sample-${sampleId}`);
-    
-    if (!fs.existsSync(uploadDir)) {
+    // La ruta recibe el ID del análisis asignado; la evidencia se guarda bajo el ID real de la muestra.
+    prisma.sampleService.findUnique({
+      where: { id: req.params.id },
+      select: { sampleId: true },
+    }).then((sampleService) => {
+      if (!sampleService) return cb(new Error('Análisis de muestra no encontrado'));
+      const uploadDir = path.join(__dirname, "../../uploads/evidencias", `sample-${sampleService.sampleId}`);
       fs.mkdirSync(uploadDir, { recursive: true });
-    }
-    cb(null, uploadDir);
+      return cb(null, uploadDir);
+    }).catch(cb);
   },
   filename: (req, file, cb) => {
     const unique = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;

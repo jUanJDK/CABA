@@ -85,6 +85,7 @@ async function changeMyPassword(req, res, next) {
     }
 
     const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) return res.status(404).json({ message: 'Usuario de la sesión no encontrado' });
     const ok = await bcrypt.compare(passwordActual, user.passwordHash);
     if (!ok) return res.status(400).json({ message: 'Contraseña actual incorrecta' });
 

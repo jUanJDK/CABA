@@ -1,5 +1,7 @@
 const router = require("express").Router();
 const { authMiddleware } = require("../middlewares/auth.middleware");
+const { requireAdmin } = require("../middlewares/role.middleware");
+const { requireSampleServiceAccess } = require('../middlewares/sampleServiceAccess.middleware');
 const {
   getSamples,
   getSample,
@@ -16,19 +18,18 @@ const { upload } = require("../middlewares/upload.middleware");
 
 router.use(authMiddleware);
 router.get('/my-analyses', getMyAnalyses);
-router.patch('/sample-services/:id/status', updateServiceStatus);
-router.post('/sample-services/:id/result', upload.array('archivos', 10), postResult);
-router.post('/:id/emit-report', emitReport);
-router.get('/kanban', getKanban);
+router.patch('/sample-services/:id/status', requireSampleServiceAccess, updateServiceStatus);
+router.post('/sample-services/:id/result', requireSampleServiceAccess, upload.array('archivos', 10), postResult);
+router.post('/:id/emit-report', requireAdmin, emitReport);
+router.get('/kanban', requireAdmin, getKanban);
 router.get('/:id', getSample);
 
 // Después las genéricas con :id
-router.get('/', getSamples);
-router.get('/:id', getSample);
-router.patch('/:id/status', patchSampleStatus);
+router.get('/', requireAdmin, getSamples);
+router.patch('/:id/status', requireAdmin, patchSampleStatus);
 router.get('/:id/services', getSampleServices);
 
-router.patch('/sample-services/:id/assign', assignAnalista);
+router.patch('/sample-services/:id/assign', requireAdmin, assignAnalista);
 
 
 module.exports = router;

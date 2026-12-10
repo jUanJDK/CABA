@@ -1,4 +1,5 @@
 const { prisma } = require("../db/prisma");
+const { addDecimals, compareDecimals } = require('../services/reactivoUnits');
 
 async function getProduccion(req, res, next) {
   try {
@@ -162,22 +163,24 @@ async function getInventarioReport(req, res, next) {
     // Resumen por reactivo
     const porReactivo = {};
     movimientos.forEach((m) => {
+      const key = m.reactivoId;
       const nombre = m.reactivo?.nombre || "Desconocido";
-      if (!porReactivo[nombre]) {
-        porReactivo[nombre] = {
+      if (!porReactivo[key]) {
+        porReactivo[key] = {
+          reactivoId: key,
           nombre,
-          ingresos: 0,
-          consumos: 0,
+          ingresos: '0',
+          consumos: '0',
           unidad: m.reactivo?.unidad,
         };
       }
       if (m.tipo === "INGRESO")
-        porReactivo[nombre].ingresos += parseFloat(m.cantidad);
-      else porReactivo[nombre].consumos += parseFloat(m.cantidad);
+        porReactivo[key].ingresos = addDecimals(porReactivo[key].ingresos, m.cantidad);
+      else porReactivo[key].consumos = addDecimals(porReactivo[key].consumos, m.cantidad);
     });
 
     const resumen = Object.values(porReactivo).sort(
-      (a, b) => b.consumos - a.consumos,
+      (a, b) => compareDecimals(b.consumos, a.consumos),
     );
 
     res.json({ resumen, totalMovimientos: movimientos.length });

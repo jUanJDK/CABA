@@ -26,6 +26,7 @@ model User {
   mensajesEnviados  Mensaje[] @relation("MensajesEnviados")  
   mensajesRecibidos Mensaje[] @relation("MensajesRecibidos")
   solicitudesReceptadas Request[] @relation("RequestReceptadoPor")
+  revisionesEnviosExternos ExternalRequestSubmission[] @relation("ExternalRequestReviewedBy")
 }
 
 model Client {
@@ -61,6 +62,7 @@ model Service {
 
   quoteItems  QuoteItem[]
   sampleLinks SampleService[]
+  externalSubmissionLinks ExternalRequestSampleService[]
 
   @@index([name])
 }
@@ -129,6 +131,77 @@ enum RequestStatus {
   READY_REPORT
   DONE
   CANCELLED
+}
+
+enum ExternalRequestReviewStatus {
+  PENDING_REVIEW
+  APPROVED
+  OBSERVED
+  REJECTED
+}
+
+model ExternalRequestSubmission {
+  id                    String   @id @default(uuid())
+  reference             String   @unique
+  reviewStatus          ExternalRequestReviewStatus @default(PENDING_REVIEW)
+  requesterName         String
+  cedulaRuc             String
+  address               String
+  city                  String
+  province              String
+  canton                String
+  phone                 String
+  email                 String
+  researchTopic         String?
+  tutor                 String?
+  conservation          String
+  sampleProvince        String
+  sampleCanton          String
+  sampleParish          String?
+  sampleCollectedBy     String?
+  sampleCollectedAt     DateTime? @db.Date
+  sampleType            String
+  container             String?
+  quantityPerContainer  String?
+  observations          String?
+  deliveredByName       String?
+  deliveredByCedula     String?
+  personalDataConsent   Boolean
+  consentedAt           DateTime @default(now())
+  reviewObservation     String?
+  reviewedAt            DateTime?
+  reviewedById          String?
+  reviewedBy            User?    @relation("ExternalRequestReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  samples               ExternalRequestSample[]
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([reviewStatus, createdAt])
+  @@index([reviewedById])
+  @@index([email])
+}
+
+model ExternalRequestSample {
+  id           String   @id @default(uuid())
+  submissionId String
+  submission   ExternalRequestSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  sampleName   String
+  lote         String?
+  fechaElaboracion DateTime? @db.Date
+  analyses     ExternalRequestSampleService[]
+  createdAt    DateTime @default(now())
+
+  @@index([submissionId])
+}
+
+model ExternalRequestSampleService {
+  sampleId  String
+  sample    ExternalRequestSample @relation(fields: [sampleId], references: [id], onDelete: Cascade)
+  serviceId String
+  service   Service @relation(fields: [serviceId], references: [id])
+
+  @@id([sampleId, serviceId])
+  @@index([serviceId])
 }
 
 enum SampleStatus {
@@ -318,6 +391,11 @@ model CategoriaReactivo {
 enum UnidadReactivo {
   LITROS
   KILOGRAMOS
+  GRAMOS
+  MILIGRAMOS
+  MILILITROS
+  MICROLITROS
+  UNIDAD
 }
 
 enum TipoMovimiento {
@@ -353,6 +431,8 @@ model MovimientoReactivo {
   razonId         String?          
   razon           RazonConsumo? @relation(fields: [razonId], references: [id])
   cantidad        Decimal
+  cantidadOriginal Decimal?
+  unidadOriginal  UnidadReactivo?
   sampleServiceId String?
   sampleService   SampleService? @relation(fields: [sampleServiceId], references: [id])
   registradoPor   String
@@ -362,6 +442,11 @@ model MovimientoReactivo {
   @@index([reactivoId])
   @@index([createdAt])
   @@index([tipo])
+}
+
+model ReactivoCodigoCounter {
+  id        String @id
+  lastValue BigInt
 }
 
 model RazonConsumo {

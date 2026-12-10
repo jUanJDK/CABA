@@ -52,7 +52,7 @@ async function assignServicesToSample(sampleId, serviceIds) {
   });
 }
 
-async function listSampleServices(sampleId) {
+async function listSampleServices(sampleId, assignedToId = null) {
   const numericId =
     typeof sampleId === "string" ? parseInt(sampleId, 10) : sampleId;
   if (isNaN(numericId)) {
@@ -67,9 +67,11 @@ async function listSampleServices(sampleId) {
     throw e;
   }
   return prisma.sampleService.findMany({
-    where: { sampleId: numericId },
+    where: { sampleId: numericId, ...(assignedToId ? { assignedToId } : {}) },
     include: {
-      service: true,
+      service: assignedToId
+        ? { select: { id: true, code: true, area: true, name: true } }
+        : true,
       result: {
         include: { archivos: true },
       },

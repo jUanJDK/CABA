@@ -6,10 +6,8 @@ const {
   postEnlace, putEnlace, deleteEnlace
 } = require("../controllers/documento.controller");
 
-router.use(authMiddleware);
+router.use(authMiddleware, requireAdmin);
 router.get("/", getCategorias);
-
-router.use(requireAdmin);
 router.post("/categorias", postCategoria);
 router.put("/categorias/:id", putCategoria);
 router.delete("/categorias/:id", deleteCategoria);

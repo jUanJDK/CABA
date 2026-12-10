@@ -16,8 +16,22 @@ async function getSamples(req, res, next) {
 
 async function getSample(req, res, next) {
   try {
-    const data = await getSampleById(req.params.id);
+    const isAnalyst = req.user?.role === 'ANALYST';
+    const data = await getSampleById(req.params.id, isAnalyst);
     if (!data) return res.status(404).json({ message: "Muestra no encontrada" });
+    if (req.user?.role === 'ANALYST') {
+      const assigned = await prisma.sampleService.count({
+        where: { sampleId: data.id, assignedToId: req.user.sub },
+      });
+      if (!assigned) return res.status(403).json({ message: 'Solo puedes consultar muestras con análisis asignados a ti' });
+    }
+    if (isAnalyst) {
+      return res.json({
+        ...data,
+        requestNumber: data.request?.requestNumber,
+        clientName: data.request?.client?.name,
+      });
+    }
     res.json(data);
   } catch (e) { next(e); }
 }
@@ -33,7 +47,16 @@ async function patchSampleStatus(req, res, next) {
 async function getSampleServices(req, res, next) {
   try {
     const { id } = req.params;
-    const services = await listSampleServices(id);
+    if (req.user?.role === 'ANALYST') {
+      const assigned = await prisma.sampleService.count({
+        where: { sampleId: Number.parseInt(id, 10), assignedToId: req.user.sub },
+      });
+      if (!assigned) return res.status(403).json({ message: 'No tienes análisis asignados a esta muestra' });
+    }
+    const services = await listSampleServices(
+      id,
+      req.user?.role === 'ANALYST' ? req.user.sub : null,
+    );
     res.json(services);
   } catch (e) {
     next(e);
@@ -44,6 +67,16 @@ async function updateServiceStatus(req, res, next) {
   try {
     const { id } = req.params;
     const { status } = req.body;
+    if (!['PENDING', 'RUNNING', 'DONE'].includes(status)) {
+      return res.status(400).json({ message: 'Estado de análisis no válido' });
+    }
+    if (req.user?.role === 'ANALYST') {
+      const current = req.sampleServiceAccess;
+      if (!['PENDING', 'RUNNING'].includes(status) ||
+          !((current.status === 'PENDING' && status === 'RUNNING') || (current.status === 'RUNNING' && status === 'PENDING'))) {
+        return res.status(403).json({ message: 'Solo puedes iniciar un análisis pendiente o pausar uno en proceso' });
+      }
+    }
     const updated = await updateSampleServiceStatus(id, status);
     res.json(updated);
   } catch (e) {
@@ -159,12 +192,22 @@ async function getMyAnalyses(req, res, next) {
     const analyses = await prisma.sampleService.findMany({
       where: { assignedToId: userId },
       include: {
-        service: true,
+        service: { select: { id: true, code: true, area: true, name: true } },
         result: { include: { archivos: true } },
         sample: {
-          include: {
-            request: { include: { client: true } }
-          }
+          select: {
+            id: true,
+            sampleCode: true,
+            sampleName: true,
+            status: true,
+            receivedAt: true,
+            request: {
+              select: {
+                requestNumber: true,
+                client: { select: { name: true } },
+              },
+            },
+          },
         }
       },
       orderBy: { createdAt: 'desc' }

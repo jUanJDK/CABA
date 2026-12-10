@@ -300,13 +300,35 @@ async function listSamplesByStatus(status) {
 }
 
 // Obtener una muestra por ID con su historial y datos relacionados
-async function getSampleById(id) {
+async function getSampleById(id, analystView = false) {
   const numericId = typeof id === "string" ? parseInt(id, 10) : id;
   if (isNaN(numericId)) {
     const err = new Error("ID de muestra inválido");
     err.statusCode = 400;
     throw err;
   }
+  if (analystView) {
+    return prisma.sample.findUnique({
+      where: { id: numericId },
+      select: {
+        id: true,
+        requestId: true,
+        sampleCode: true,
+        sampleName: true,
+        objetivoAnalisis: true,
+        cantidadRecibida: true,
+        receivedAt: true,
+        status: true,
+        request: {
+          select: {
+            requestNumber: true,
+            client: { select: { name: true } },
+          },
+        },
+      },
+    });
+  }
+
   return prisma.sample.findUnique({
     where: { id: numericId },
     include: {

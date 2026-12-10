@@ -1,4 +1,5 @@
 const { prisma } = require("../db/prisma");
+const { compareDecimals, formatScaled, labelUnidad, parseScaled } = require('../services/reactivoUnits');
 
 async function streamNotifications(req, res) {
   const userId = req.user?.sub;
@@ -67,14 +68,14 @@ async function streamNotifications(req, res) {
         const notifStock = reactivos
           .filter(
             (r) =>
-              parseFloat(r.stockMinimo) > 0 &&
-              parseFloat(r.stockActual) <= parseFloat(r.stockMinimo),
+              compareDecimals(r.stockMinimo, '0') > 0 &&
+              compareDecimals(r.stockActual, r.stockMinimo) <= 0,
           )
           .map((r) => ({
             id: `reactivo-${r.id}`,
             tipo: "STOCK_BAJO",
             titulo: "Stock bajo mínimo",
-            mensaje: `${r.nombre} — ${parseFloat(r.stockActual)} ${r.unidad === "LITROS" ? "L" : "KG"} disponibles`,
+            mensaje: `${r.nombre} — ${formatScaled(parseScaled(r.stockActual)).replace('.', ',')} ${labelUnidad(r.unidad)} disponibles`,
             fecha: r.updatedAt,
           }));
 
@@ -97,26 +98,28 @@ async function streamNotifications(req, res) {
         notifications = [...notifInformes, ...notifEquipos, ...notifStock];
       }
 
-      const mensajesNoLeidos = await prisma.mensaje.findMany({
-        where: { toId: userId, leido: false },
-        include: { from: { select: { fullName: true } } },
-        orderBy: { createdAt: "desc" },
-        take: 10,
-      });
+      if (role === "ADMIN") {
+        const mensajesNoLeidos = await prisma.mensaje.findMany({
+          where: { toId: userId, leido: false },
+          include: { from: { select: { fullName: true } } },
+          orderBy: { createdAt: "desc" },
+          take: 10,
+        });
 
-      const notifMensajes = mensajesNoLeidos.map((m) => ({
-        id: `mensaje-${m.id}`,
-        tipo: "MENSAJE",
-        titulo: `Mensaje de ${m.from.fullName}`,
-        mensaje:
-          m.contenido.length > 60
-            ? m.contenido.substring(0, 60) + "..."
-            : m.contenido,
-        fecha: m.createdAt,
-        mensajeId: m.id,
-      }));
+        const notifMensajes = mensajesNoLeidos.map((m) => ({
+          id: `mensaje-${m.id}`,
+          tipo: "MENSAJE",
+          titulo: `Mensaje de ${m.from.fullName}`,
+          mensaje:
+            m.contenido.length > 60
+              ? m.contenido.substring(0, 60) + "..."
+              : m.contenido,
+          fecha: m.createdAt,
+          mensajeId: m.id,
+        }));
 
-      notifications = [...notifMensajes, ...notifications];
+        notifications = [...notifMensajes, ...notifications];
+      }
 
       const data = JSON.stringify({
         count: notifications.length,
