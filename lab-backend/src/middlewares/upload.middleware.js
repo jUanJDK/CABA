@@ -2,6 +2,7 @@ const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
 const { prisma } = require('../db/prisma');
+const { isReleased } = require('../services/sampleVisibility');
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
@@ -11,6 +12,9 @@ const storage = multer.diskStorage({
       select: { sampleId: true, sample: { select: { status: true } } },
     }).then((sampleService) => {
       if (!sampleService) return cb(new Error('Análisis de muestra no encontrado'));
+      if (!isReleased(sampleService.sample.status)) {
+        return cb(Object.assign(new Error('La muestra no está liberada a Producción; no se pueden añadir archivos.'), { statusCode: 409 }));
+      }
       if (sampleService.sample.status === 'TERMINADO') {
         return cb(new Error('La muestra está terminada; no se pueden añadir archivos.'));
       }

@@ -22,6 +22,7 @@ import Badge from "../../components/ui/Badge";
 import Swal from "sweetalert2";
 
 const statusLabels = {
+  EN_ESPERA: "En espera",
   OPEN: "Abierta",
   IN_PROGRESS: "En Progreso",
   COMPLETED: "Completada",
@@ -29,6 +30,7 @@ const statusLabels = {
 };
 
 const statusIcons = {
+  EN_ESPERA: Clock,
   OPEN: Clock,
   IN_PROGRESS: PlayCircle,
   COMPLETED: CheckCircle,
@@ -36,6 +38,7 @@ const statusIcons = {
 };
 
 const sampleStatusLabels = {
+  EN_ESPERA: "En espera",
   EN_COLA: "En Cola",
   EN_PROCESO: "En Proceso",
   LISTO_PARA_INFORME: "Listo para Informe",
@@ -323,8 +326,9 @@ export default function RequestDetail() {
             {samples.map((sample) => (
               <div
                 key={sample.id}
-                onClick={() => navigate(`/samples/${sample.id}`)}
-                className="group relative bg-white border rounded-xl p-5 hover:shadow-lg transition-all duration-200 cursor-pointer"
+                // Una muestra en espera no tiene detalle de Producción.
+                onClick={() => sample.status !== 'EN_ESPERA' && navigate(`/samples/${sample.id}`)}
+                className={`group relative bg-white border rounded-xl p-5 hover:shadow-lg transition-all duration-200 ${sample.status === 'EN_ESPERA' ? '' : 'cursor-pointer'}`}
                 style={{ borderColor: '#E5E5E5' }}
                 onMouseEnter={(e) => e.currentTarget.style.borderColor = '#009933'}
                 onMouseLeave={(e) => e.currentTarget.style.borderColor = '#E5E5E5'}

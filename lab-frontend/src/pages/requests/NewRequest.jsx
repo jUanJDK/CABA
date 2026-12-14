@@ -74,7 +74,7 @@ export default function NewRequest() {
     Promise.all([clientService.getAll(), serviceService.getActive(), userService.getAll()])
       .then(([clientResult, serviceResult, userResult]) => {
         if (!active) return;
-        setClients(clientResult.data);
+        setClients(clientResult.data.filter((client) => client.isActive));
         setServices(serviceResult.data);
         setUsers(userResult.data || []);
       })

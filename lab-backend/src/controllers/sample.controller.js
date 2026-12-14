@@ -4,6 +4,7 @@ const { changeStatusSchema } = require("../validators/sample.schema");
 const { listSamplesByStatus, getSampleById, changeSampleStatus, getKanbanSamples } = require("../services/request.service");
 const {listSampleServices, updateSampleServiceStatus, upsertResult, asignarAnalista} = require("../services/sampleService.service");
 const { setNoReactivesUsed } = require('../services/sampleService.service');
+const { RELEASED_SAMPLE_STATUSES, assertReleased } = require('../services/sampleVisibility');
 const { upload } = require("../middlewares/upload.middleware");
 
 
@@ -133,6 +134,8 @@ async function emitReport(req, res, next) {
         throw e;
       }
 
+      assertReleased(sample.status);
+
       if (sample.status !== 'LISTO_PARA_INFORME') {
         const e = new Error('La muestra debe estar en LISTO_PARA_INFORME para emitir informe');
         e.statusCode = 400;
@@ -229,7 +232,7 @@ async function getMyAnalyses(req, res, next) {
   try {
     const userId = req.user?.sub;
     const analyses = await prisma.sampleService.findMany({
-      where: { assignedToId: userId },
+      where: { assignedToId: userId, sample: { status: { in: RELEASED_SAMPLE_STATUSES } } },
       include: {
         service: { select: { id: true, code: true, area: true, name: true } },
         result: { include: { archivos: true } },

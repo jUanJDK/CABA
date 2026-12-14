@@ -278,7 +278,8 @@ export default function EditQuoteModal({ isOpen, onClose, quote, onSaved }) {
         settingsService.getIva(),
       ]);
 
-      setClients(clientsRes.data || []);
+      // El cliente actual se mantiene aunque esté desactivado.
+      setClients((clientsRes.data || []).filter((client) => client.isActive || client.id === quote.clientId));
       setServices(servicesRes.data || []);
 
       setFormData({

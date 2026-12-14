@@ -1,3 +1,4 @@
+const { RELEASED_SAMPLE_STATUSES, isReleased } = require("./sampleVisibility");
 const { prisma } = require("../db/prisma");
 
 // Función para determinar el estado de la muestra basado en los estados de sus análisis
@@ -13,14 +14,9 @@ function computeSampleStatusFromAnalyses(analysisStatuses) {
   return "EN_COLA";
 }
 
-// Only these production states count when deciding whether a request is complete.
-// Future waiting/returned states stay outside this list by design.
-const COUNTED_SAMPLE_STATUSES = [
-  "EN_COLA",
-  "EN_PROCESO",
-  "LISTO_PARA_INFORME",
-  "TERMINADO",
-];
+// Para cerrar una solicitud solo cuentan las muestras liberadas a Producción;
+// las que están en espera se ignoran.
+const COUNTED_SAMPLE_STATUSES = RELEASED_SAMPLE_STATUSES;
 
 async function recalculateRequestStatus(tx, requestId) {
   const request = await tx.request.findUnique({
@@ -57,6 +53,8 @@ async function recalcSampleStatusInTransaction(tx, sampleId, changedByUserId) {
       select: { id: true, status: true, requestId: true },
     });
     if (!sample) return null;
+    // Un recálculo nunca libera una muestra en espera.
+    if (!isReleased(sample.status)) return { sample, changed: false };
 
     if (sample.status === "TERMINADO") return { sample, changed: false };
 

@@ -31,7 +31,7 @@ export default function NewQuote() {
       const clientsData = clientsRes.data || [];
       const servicesData = servicesRes.data || [];
 
-      setClients(clientsData);
+      setClients(clientsData.filter((client) => client.isActive));
       setServices(servicesData);
 
     } catch (error) {

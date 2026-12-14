@@ -1,4 +1,5 @@
 const { prisma } = require("../db/prisma");
+const { RELEASED_SAMPLE_STATUSES } = require('../services/sampleVisibility');
 const { compareDecimals, formatScaled, labelUnidad, parseScaled } = require('../services/reactivoUnits');
 
 async function streamNotifications(req, res) {
@@ -19,7 +20,7 @@ async function streamNotifications(req, res) {
       if (role === "ANALYST") {
         // Análisis pendientes asignados al analista
         const pendientes = await prisma.sampleService.findMany({
-          where: { assignedToId: userId, status: "PENDING" },
+          where: { assignedToId: userId, status: "PENDING", sample: { status: { in: RELEASED_SAMPLE_STATUSES } } },
           include: {
             service: true,
             sample: { include: { request: { include: { client: true } } } },

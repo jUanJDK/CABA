@@ -1,4 +1,5 @@
 const { prisma } = require("../db/prisma");
+const { assertReleased } = require('../services/sampleVisibility');
 const {
   REACTIVO_UNITS,
   MAX_INPUT_DECIMALS,
@@ -216,6 +217,7 @@ async function postMovimiento(req, res, next) {
         }
         const sampleRows = await tx.$queryRaw`SELECT "id", "status" FROM "Sample" WHERE "id" = ${foundAnalysis.sampleId} FOR UPDATE`;
         const analysisRows = await tx.$queryRaw`SELECT "id", "noReactivesUsed" FROM "SampleService" WHERE "id" = ${sampleServiceId} FOR UPDATE`;
+        assertReleased(sampleRows[0]?.status);
         if (sampleRows[0]?.status === 'TERMINADO') {
           const error = new Error('La muestra está terminada; no se pueden registrar más consumos.');
           error.statusCode = 409;

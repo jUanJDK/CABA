@@ -1,5 +1,7 @@
 const { prisma } = require("../db/prisma");
 const { generateSampleCode: generateLabSampleCode } = require("./quoteConvert.service");
+const { RELEASED_SAMPLE_STATUSES, isReleased, assertReleased } = require("./sampleVisibility");
+const { assertActiveClient } = require("./clientState");
 
 function pad(n, len = 4) {
   return String(n).padStart(len, "0");
@@ -163,6 +165,7 @@ async function createDirectRequest(data, createdById) {
       err.statusCode = 404;
       throw err;
     }
+    assertActiveClient(client);
 
     const receiver = await tx.user.findFirst({
       where: { id: data.receptadoPorId, isActive: true },
@@ -291,7 +294,9 @@ async function createDirectRequest(data, createdById) {
 // Listar muestras por estado con información de solicitud y cliente
 async function listSamplesByStatus(status) {
   return prisma.sample.findMany({
-    where: status ? { status } : undefined,
+    where: status && isReleased(status)
+      ? { status }
+      : { status: { in: status ? [] : RELEASED_SAMPLE_STATUSES } },
     orderBy: { receivedAt: "desc" },
     include: {
       request: { include: { client: true } },
@@ -307,6 +312,9 @@ async function getSampleById(id, analystView = false) {
     err.statusCode = 400;
     throw err;
   }
+  const current = await prisma.sample.findUnique({ where: { id: numericId }, select: { status: true } });
+  if (!current || !isReleased(current.status)) return null;
+
   if (analystView) {
     return prisma.sample.findUnique({
       where: { id: numericId },
@@ -351,6 +359,8 @@ async function changeSampleStatus(sampleId, toStatus, userId, note) {
     err.statusCode = 404;
     throw err;
   }
+
+  assertReleased(sample.status);
 
   // Reglas simples de transición (puedes endurecer luego)
   const allowed = {
@@ -418,6 +428,7 @@ async function changeSampleStatus(sampleId, toStatus, userId, note) {
 // Obtener todas las muestras agrupadas por estado para vista Kanban
 async function getKanbanSamples() {
   const allSamples = await prisma.sample.findMany({
+    where: { status: { in: RELEASED_SAMPLE_STATUSES } },
     include: {
       request: {
         include: { client: true },

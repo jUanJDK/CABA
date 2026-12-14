@@ -1,5 +1,6 @@
 const { prisma } = require("../db/prisma");
 const { recalcSampleStatusInTransaction } = require('./sampleStatus.recalc');
+const { assertReleased, isReleased } = require('./sampleVisibility');
 
 function requestError(message, statusCode = 400) {
   const error = new Error(message);
@@ -13,6 +14,7 @@ async function lockMutableSampleService(tx, id) {
   const sampleRows = await tx.$queryRaw`SELECT "id", "status" FROM "Sample" WHERE "id" = ${found.sampleId} FOR UPDATE`;
   const analysisRows = await tx.$queryRaw`SELECT "id" FROM "SampleService" WHERE "id" = ${id} FOR UPDATE`;
   if (!analysisRows.length) throw requestError('Análisis de muestra no encontrado', 404);
+  assertReleased(sampleRows[0]?.status);
   if (sampleRows[0]?.status === 'TERMINADO') {
     throw requestError('La muestra está terminada; sus análisis y consumos ya no se pueden modificar.', 409);
   }
@@ -22,6 +24,7 @@ async function lockMutableSampleService(tx, id) {
 async function lockMutableSample(tx, sampleId) {
   const rows = await tx.$queryRaw`SELECT "id", "status" FROM "Sample" WHERE "id" = ${sampleId} FOR UPDATE`;
   if (!rows.length) throw requestError('Muestra no encontrada', 404);
+  assertReleased(rows[0].status);
   if (rows[0].status === 'TERMINADO') {
     throw requestError('La muestra está terminada; sus análisis ya no se pueden modificar.', 409);
   }
@@ -69,7 +72,7 @@ async function listSampleServices(sampleId, assignedToId = null) {
     throw e;
   }
   const sample = await prisma.sample.findUnique({ where: { id: numericId } });
-  if (!sample) {
+  if (!sample || !isReleased(sample.status)) {
     const e = new Error("Muestra no encontrada");
     e.statusCode = 404;
     throw e;

@@ -12,6 +12,7 @@ const adaptClientFromBackend = (backendClient) => {
     email: backendClient.email || "",
     createdAt: backendClient.createdAt,
     updatedAt: backendClient.updatedAt,
+    isActive: backendClient.isActive !== false,
     _count: backendClient._count || { quotes: 0, requests: 0 },
   };
 };

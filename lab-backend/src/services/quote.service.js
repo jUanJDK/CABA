@@ -1,4 +1,5 @@
 const { prisma } = require("../db/prisma");
+const { assertActiveClient } = require("./clientState");
 
 function to2(n) {
   return Math.round(n * 100) / 100;
@@ -27,6 +28,7 @@ async function createQuote({
     err.statusCode = 400;
     throw err;
   }
+  assertActiveClient(client);
 
   // 2) traer servicios en lote
   const serviceIds = items.map((i) => i.serviceId);
@@ -152,6 +154,12 @@ async function updateQuote(id, { clientId, priceList, ivaPercent, validUntil, it
     const err = new Error("Solo se pueden editar cotizaciones en borrador");
     err.statusCode = 400;
     throw err;
+  }
+
+  // Una cotización existente conserva su cliente; no se puede cambiar a uno desactivado.
+  if (clientId !== quote.clientId) {
+    const client = await prisma.client.findUnique({ where: { id: clientId } });
+    if (client) assertActiveClient(client);
   }
 
   const serviceIds = items.map(i => i.serviceId);

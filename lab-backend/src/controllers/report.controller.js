@@ -1,4 +1,5 @@
 const { prisma } = require("../db/prisma");
+const { RELEASED_SAMPLE_STATUSES, RELEASED_REQUEST_STATUSES } = require('../services/sampleVisibility');
 const { addDecimals, compareDecimals } = require('../services/reactivoUnits');
 
 async function getProduccion(req, res, next) {
@@ -11,7 +12,7 @@ async function getProduccion(req, res, next) {
 
     // Muestras por día
     const muestras = await prisma.sample.findMany({
-      where: { createdAt: { gte: fechaDesde, lte: fechaHasta } },
+      where: { createdAt: { gte: fechaDesde, lte: fechaHasta }, status: { in: RELEASED_SAMPLE_STATUSES } },
       include: {
         request: { include: { client: true } },
         services: true,
@@ -28,7 +29,7 @@ async function getProduccion(req, res, next) {
 
     // Solicitudes en el período
     const solicitudes = await prisma.request.findMany({
-      where: { createdAt: { gte: fechaDesde, lte: fechaHasta } },
+      where: { createdAt: { gte: fechaDesde, lte: fechaHasta }, status: { in: RELEASED_REQUEST_STATUSES } },
       include: { client: true },
     });
 
@@ -84,7 +85,7 @@ async function getAnalistas(req, res, next) {
       where: { role: "ANALYST", isActive: true },
       include: {
         analysesAssigned: {
-          where: { createdAt: { gte: fechaDesde, lte: fechaHasta } },
+          where: { createdAt: { gte: fechaDesde, lte: fechaHasta }, sample: { status: { in: RELEASED_SAMPLE_STATUSES } } },
         },
       },
     });
@@ -123,7 +124,7 @@ async function getServicios(req, res, next) {
     const fechaHasta = hasta ? new Date(hasta + "T23:59:59-05:00") : new Date();
 
     const servicios = await prisma.sampleService.findMany({
-      where: { createdAt: { gte: fechaDesde, lte: fechaHasta } },
+      where: { createdAt: { gte: fechaDesde, lte: fechaHasta }, sample: { status: { in: RELEASED_SAMPLE_STATUSES } } },
       include: { service: true },
     });
 

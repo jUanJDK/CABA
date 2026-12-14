@@ -16,6 +16,7 @@ import EmptyState from '../../components/common/EmptyState';
 import IconButton from '../../components/common/IconButton';
 
 const statusLabels = {
+  EN_ESPERA:   'En espera',
   OPEN:        'Abierta',
   IN_PROGRESS: 'En Progreso',
   COMPLETED:   'Completada',
@@ -23,6 +24,7 @@ const statusLabels = {
 };
 
 const statusIcons = {
+  EN_ESPERA:   Clock,
   OPEN:        Clock,
   IN_PROGRESS: PlayCircle,
   COMPLETED:   CheckCircle,
@@ -30,6 +32,7 @@ const statusIcons = {
 };
 
 const statusVariant = {
+  EN_ESPERA:   'utm_gray',
   OPEN:        'utm_green',
   IN_PROGRESS: 'utm_gold',
   COMPLETED:   'utm_gray',
@@ -116,6 +119,7 @@ export default function RequestsList() {
               onBlur={(e) => (e.target.style.borderColor = '#E5E5E5')}
             >
               <option value="ALL">Todos los estados</option>
+              <option value="EN_ESPERA">En espera</option>
               <option value="OPEN">Abierta</option>
               <option value="IN_PROGRESS">En Progreso</option>
               <option value="COMPLETED">Completada</option>

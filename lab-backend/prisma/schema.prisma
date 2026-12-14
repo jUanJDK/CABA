@@ -45,6 +45,8 @@ model Client {
   quotes   Quote[]
   requests Request[]
   acuerdos AcuerdoConfidencialidad[]
+  isActive Boolean @default(true)
+  externalSubmissions ExternalRequestSubmission[]
 
   @@index([name])
 }
@@ -98,6 +100,7 @@ model Quote {
 
   items QuoteItem[]
   request Request?
+  externalSubmission ExternalRequestSubmission?
   acuerdos AcuerdoConfidencialidad[]
   
   createdAt DateTime @default(now())
@@ -126,6 +129,7 @@ model QuoteItem {
 }
 
 enum RequestStatus {
+  EN_ESPERA
   OPEN
   IN_PROGRESS
   READY_REPORT
@@ -173,11 +177,16 @@ model ExternalRequestSubmission {
   reviewedById          String?
   reviewedBy            User?    @relation("ExternalRequestReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
   samples               ExternalRequestSample[]
+  clientId              String?
+  client                Client?  @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  quoteId               Int?     @unique
+  quote                 Quote?   @relation(fields: [quoteId], references: [id], onDelete: SetNull)
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 
   @@index([reviewStatus, createdAt])
   @@index([reviewedById])
+  @@index([clientId])
   @@index([email])
 }
 
@@ -205,6 +214,7 @@ model ExternalRequestSampleService {
 }
 
 enum SampleStatus {
+  EN_ESPERA
   EN_COLA
   EN_PROCESO
   LISTO_PARA_INFORME
