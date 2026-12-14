@@ -7,9 +7,6 @@ const {
   updateSampleServiceStatus,
   upsertResult,
 } = require("../services/sampleService.service");
-const {
-  recalcAndUpdateSampleStatus,
-} = require("../services/sampleStatus.recalc");
 
 const patchStatusSchema = z.object({
   status: z.enum(["PENDING", "RUNNING", "DONE"]),
@@ -51,9 +48,8 @@ async function patchSampleServiceStatus(req, res, next) {
     const updatedSS = await updateSampleServiceStatus(
       req.params.id,
       body.status,
+      req.user?.sub,
     );
-
-    await recalcAndUpdateSampleStatus(updatedSS.sampleId, req.user?.sub);
 
     const sample = await prisma.sample.findUnique({
       where: { id: updatedSS.sampleId },
@@ -72,12 +68,6 @@ async function postResult(req, res, next) {
 
     // 1. Guardar el resultado
     const data = await upsertResult(req.params.id, body, req.user.sub);
-
-    // 2. Marcar el SampleService como DONE automáticamente
-    const updatedSS = await updateSampleServiceStatus(req.params.id, "DONE");
-
-    // 3. Recalcular estado de la muestra (y del request si aplica)
-    await recalcAndUpdateSampleStatus(updatedSS.sampleId, req.user?.sub);
 
     res.status(201).json(data);
   } catch (e) {

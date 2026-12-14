@@ -8,6 +8,7 @@ const {
   patchSampleStatus,
   getSampleServices,
   updateServiceStatus,
+  patchNoReactivesUsed,
   emitReport,
   postResult,
   getKanban,
@@ -19,6 +20,7 @@ const { upload } = require("../middlewares/upload.middleware");
 router.use(authMiddleware);
 router.get('/my-analyses', getMyAnalyses);
 router.patch('/sample-services/:id/status', requireSampleServiceAccess, updateServiceStatus);
+router.patch('/sample-services/:id/no-reactives-used', requireSampleServiceAccess, patchNoReactivesUsed);
 router.post('/sample-services/:id/result', requireSampleServiceAccess, upload.array('archivos', 10), postResult);
 router.post('/:id/emit-report', requireAdmin, emitReport);
 router.get('/kanban', requireAdmin, getKanban);

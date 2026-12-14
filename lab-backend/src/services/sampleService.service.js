@@ -1,4 +1,32 @@
 const { prisma } = require("../db/prisma");
+const { recalcSampleStatusInTransaction } = require('./sampleStatus.recalc');
+
+function requestError(message, statusCode = 400) {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+}
+
+async function lockMutableSampleService(tx, id) {
+  const found = await tx.sampleService.findUnique({ where: { id }, select: { id: true, sampleId: true } });
+  if (!found) throw requestError('Análisis de muestra no encontrado', 404);
+  const sampleRows = await tx.$queryRaw`SELECT "id", "status" FROM "Sample" WHERE "id" = ${found.sampleId} FOR UPDATE`;
+  const analysisRows = await tx.$queryRaw`SELECT "id" FROM "SampleService" WHERE "id" = ${id} FOR UPDATE`;
+  if (!analysisRows.length) throw requestError('Análisis de muestra no encontrado', 404);
+  if (sampleRows[0]?.status === 'TERMINADO') {
+    throw requestError('La muestra está terminada; sus análisis y consumos ya no se pueden modificar.', 409);
+  }
+  return { ...found, sampleStatus: sampleRows[0]?.status };
+}
+
+async function lockMutableSample(tx, sampleId) {
+  const rows = await tx.$queryRaw`SELECT "id", "status" FROM "Sample" WHERE "id" = ${sampleId} FOR UPDATE`;
+  if (!rows.length) throw requestError('Muestra no encontrada', 404);
+  if (rows[0].status === 'TERMINADO') {
+    throw requestError('La muestra está terminada; sus análisis ya no se pueden modificar.', 409);
+  }
+  return rows[0];
+}
 
 async function assignServicesToSample(sampleId, serviceIds) {
   const numericId =
@@ -8,47 +36,27 @@ async function assignServicesToSample(sampleId, serviceIds) {
     e.statusCode = 400;
     throw e;
   }
-  const sample = await prisma.sample.findUnique({ where: { id: numericId } });
-  if (!sample) {
-    const e = new Error("Muestra no encontrada");
-    e.statusCode = 404;
-    throw e;
-  }
-
-  const services = await prisma.service.findMany({
-    where: { id: { in: serviceIds }, isActive: true },
-    select: { id: true },
-  });
-  if (services.length !== serviceIds.length) {
-    const e = new Error("Uno o más análisis no existen o están inactivos");
-    e.statusCode = 400;
-    throw e;
-  }
-
-  for (const serviceId of serviceIds) {
-    // Contar cuántas repeticiones ya existen
-    const existing = await prisma.sampleService.count({
-      where: { sampleId: numericId, serviceId },
+  return prisma.$transaction(async (tx) => {
+    await lockMutableSample(tx, numericId);
+    const services = await tx.service.findMany({
+      where: { id: { in: serviceIds }, isActive: true }, select: { id: true },
     });
-    await prisma.sampleService.create({
-      data: {
-        sampleId: numericId,
-        serviceId,
-        repeticion: existing + 1,
-        status: "PENDING",
-      },
-    });
-  }
+    if (services.length !== serviceIds.length) {
+      throw requestError('Uno o más análisis no existen o están inactivos', 400);
+    }
 
-  return prisma.sampleService.findMany({
-    where: { sampleId: numericId },
-    include: {
-      service: true,
-      result: {
-        include: { archivos: true }, // 👈 faltaba esto
-      },
-    },
-    orderBy: { createdAt: "asc" },
+    for (const serviceId of serviceIds) {
+      const existing = await tx.sampleService.count({ where: { sampleId: numericId, serviceId } });
+      await tx.sampleService.create({
+        data: { sampleId: numericId, serviceId, repeticion: existing + 1, status: 'PENDING' },
+      });
+    }
+
+    return tx.sampleService.findMany({
+      where: { sampleId: numericId },
+      include: { service: true, result: { include: { archivos: true } } },
+      orderBy: { createdAt: 'asc' },
+    });
   });
 }
 
@@ -84,73 +92,91 @@ async function listSampleServices(sampleId, assignedToId = null) {
   });
 }
 
-async function updateSampleServiceStatus(id, status) {
-  const ss = await prisma.sampleService.findUnique({ where: { id } });
-  if (!ss) {
-    const e = new Error("Análisis de muestra no encontrado");
-    e.statusCode = 404;
-    throw e;
-  }
+async function updateSampleServiceStatus(id, status, changedByUserId) {
+  return prisma.$transaction(async (tx) => {
+    const locked = await lockMutableSampleService(tx, id);
+    const existing = await tx.sampleService.findUnique({ where: { id } });
+    const data = { status };
+    if (status === "RUNNING" && !existing.startedAt) data.startedAt = new Date();
+    if (status === "PENDING" || status === "RUNNING") data.finishedAt = null;
+    if (status === "DONE") data.finishedAt = new Date();
 
-  const data = { status };
-  if (status === "RUNNING" && !ss.startedAt) data.startedAt = new Date();
-  if (status === "DONE") data.finishedAt = new Date();
-
-  return prisma.sampleService.update({
-    where: { id },
-    data,
-    include: {
-      service: true,
-      result: {
-        include: { archivos: true },
+    const updated = await tx.sampleService.update({
+      where: { id },
+      data,
+      include: {
+        service: true,
+        result: { include: { archivos: true } },
+        sample: true,
       },
-      sample: true,
-    },
+    });
+    const recalculated = await recalcSampleStatusInTransaction(tx, locked.sampleId, changedByUserId);
+    return { ...updated, sample: recalculated?.sample || updated.sample };
   });
 }
 
 async function upsertResult(sampleServiceId, payload, userId, files = []) {
-  const ss = await prisma.sampleService.findUnique({
-    where: { id: sampleServiceId },
-  });
-  if (!ss) {
-    const e = new Error("Análisis de muestra no encontrado");
-    e.statusCode = 404;
-    throw e;
-  }
+  return prisma.$transaction(async (tx) => {
+    const ss = await lockMutableSampleService(tx, sampleServiceId);
+    const data = {
+      resultText: payload.resultText ?? null,
+      resultNumber:
+        payload.resultNumber != null && payload.resultNumber !== ""
+          ? String(payload.resultNumber)
+          : null,
+      unit: payload.unit ?? null,
+      isFinal: payload.isFinal === true || payload.isFinal === "true",
+      observaciones: payload.observaciones ?? null,
+      recordedBy: userId,
+    };
 
-  const data = {
-    resultText: payload.resultText ?? null,
-    resultNumber:
-      payload.resultNumber != null && payload.resultNumber !== ""
-        ? String(payload.resultNumber)
-        : null,
-    unit: payload.unit ?? null,
-    isFinal: payload.isFinal === true || payload.isFinal === "true",
-    observaciones: payload.observaciones ?? null,
-    recordedBy: userId,
-  };
-
-  const result = await prisma.result.upsert({
-    where: { sampleServiceId },
-    create: { sampleServiceId, ...data },
-    update: { ...data, recordedAt: new Date() },
-  });
-
-  // Guardar archivos si hay nuevos
-  if (files.length > 0) {
-    await prisma.resultFile.createMany({
-      data: files.map((f) => ({
-        resultId: result.id,
-        filename: f.originalname,
-        path: `/uploads/evidencias/sample-${ss.sampleId}/${f.filename}`,
-      })),
+    const result = await tx.result.upsert({
+      where: { sampleServiceId },
+      create: { sampleServiceId, ...data },
+      update: { ...data, recordedAt: new Date() },
     });
-  }
 
-  return prisma.result.findUnique({
-    where: { id: result.id },
-    include: { archivos: true },
+    if (files.length > 0) {
+      await tx.resultFile.createMany({
+        data: files.map((f) => ({
+          resultId: result.id,
+          filename: f.originalname,
+          path: `/uploads/evidencias/sample-${ss.sampleId}/${f.filename}`,
+        })),
+      });
+    }
+
+    await tx.sampleService.update({
+      where: { id: sampleServiceId },
+      data: { status: 'DONE', finishedAt: new Date() },
+    });
+    await recalcSampleStatusInTransaction(tx, ss.sampleId, userId);
+
+    return tx.result.findUnique({ where: { id: result.id }, include: { archivos: true } });
+  });
+}
+
+async function setNoReactivesUsed(sampleServiceId, value, changedByUserId) {
+  return prisma.$transaction(async (tx) => {
+    const locked = await lockMutableSampleService(tx, sampleServiceId);
+    if (value) {
+      const movementCount = await tx.movimientoReactivo.count({
+        where: { sampleServiceId, tipo: 'CONSUMO' },
+      });
+      if (movementCount > 0) {
+        throw requestError('No se puede marcar «Este análisis no usó reactivos» porque ya tiene consumos registrados.', 400);
+      }
+    }
+    const updated = await tx.sampleService.update({
+      where: { id: sampleServiceId },
+      data: { noReactivesUsed: value },
+      include: {
+        service: true,
+        movimientosReactivos: { where: { tipo: 'CONSUMO' }, select: { id: true } },
+      },
+    });
+    const recalculated = await recalcSampleStatusInTransaction(tx, locked.sampleId, changedByUserId);
+    return { ...updated, sampleStatus: recalculated?.sample?.status };
   });
 }
 
@@ -172,13 +198,19 @@ async function asignarAnalista(sampleServiceId, userId) {
     throw e;
   }
 
-  return prisma.sampleService.update({
+  const sampleService = await prisma.sampleService.findUnique({
     where: { id: sampleServiceId },
-    data: {
-      assignedToId: user.id,
-      assignedTo: user.fullName,
-    },
-    include: { service: true, result: { include: { archivos: true } } },
+    select: { sampleId: true },
+  });
+  if (!sampleService) throw requestError('Análisis de muestra no encontrado', 404);
+  return prisma.$transaction(async (tx) => {
+    await lockMutableSample(tx, sampleService.sampleId);
+    await tx.$queryRaw`SELECT "id" FROM "SampleService" WHERE "id" = ${sampleServiceId} FOR UPDATE`;
+    return tx.sampleService.update({
+      where: { id: sampleServiceId },
+      data: { assignedToId: user.id, assignedTo: user.fullName },
+      include: { service: true, result: { include: { archivos: true } } },
+    });
   });
 }
 
@@ -187,5 +219,6 @@ module.exports = {
   listSampleServices,
   updateSampleServiceStatus,
   upsertResult,
+  setNoReactivesUsed,
   asignarAnalista,
 };

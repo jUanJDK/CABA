@@ -1,8 +1,9 @@
 const { prisma } = require("../db/prisma");
+const { z } = require('zod');
 const { changeStatusSchema } = require("../validators/sample.schema");
 const { listSamplesByStatus, getSampleById, changeSampleStatus, getKanbanSamples } = require("../services/request.service");
 const {listSampleServices, updateSampleServiceStatus, upsertResult, asignarAnalista} = require("../services/sampleService.service");
-const { recalcAndUpdateSampleStatus } = require('../services/sampleStatus.recalc');
+const { setNoReactivesUsed } = require('../services/sampleService.service');
 const { upload } = require("../middlewares/upload.middleware");
 
 
@@ -38,6 +39,9 @@ async function getSample(req, res, next) {
 
 async function patchSampleStatus(req, res, next) {
   try {
+    if (req.body?.toStatus === 'TERMINADO') {
+      return res.status(400).json({ message: 'Una muestra solo puede pasar a TERMINADO mediante «Emitir informe».' });
+    }
     const body = changeStatusSchema.parse(req.body);
     const updated = await changeSampleStatus(req.params.id, body.toStatus, req.user.sub, body.note);
     res.json(updated);
@@ -77,11 +81,20 @@ async function updateServiceStatus(req, res, next) {
         return res.status(403).json({ message: 'Solo puedes iniciar un análisis pendiente o pausar uno en proceso' });
       }
     }
-    const updated = await updateSampleServiceStatus(id, status);
+    const updated = await updateSampleServiceStatus(id, status, req.user?.sub);
     res.json(updated);
   } catch (e) {
     next(e);
   }
+}
+
+async function patchNoReactivesUsed(req, res, next) {
+  try {
+    const parsed = z.object({ noReactivesUsed: z.boolean() }).strict().safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ message: 'Indica si este análisis no usó reactivos.' });
+    const updated = await setNoReactivesUsed(req.params.id, parsed.data.noReactivesUsed, req.user?.sub);
+    res.json(updated);
+  } catch (error) { next(error); }
 }
 
 async function postResult(req, res, next) {
@@ -91,8 +104,6 @@ async function postResult(req, res, next) {
     const files = req.files || []; // 👈 array de archivos
 
     const result = await upsertResult(id, req.body, userId, files);
-    const updatedSS = await updateSampleServiceStatus(id, 'DONE');
-    await recalcAndUpdateSampleStatus(updatedSS.sampleId, userId);
 
     res.status(201).json(result);
   } catch (e) {
@@ -110,6 +121,7 @@ async function emitReport(req, res, next) {
     const userId = req.user?.sub ?? 'system';
 
     const result = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Sample" WHERE "id" = ${sampleId} FOR UPDATE`;
       const sample = await tx.sample.findUnique({
         where: { id: sampleId },
         select: { id: true, status: true, requestId: true }
@@ -123,6 +135,44 @@ async function emitReport(req, res, next) {
 
       if (sample.status !== 'LISTO_PARA_INFORME') {
         const e = new Error('La muestra debe estar en LISTO_PARA_INFORME para emitir informe');
+        e.statusCode = 400;
+        throw e;
+      }
+
+      await tx.$queryRaw`SELECT "id" FROM "SampleService" WHERE "sampleId" = ${sampleId} ORDER BY "id" FOR UPDATE`;
+
+      const analyses = await tx.sampleService.findMany({
+        where: { sampleId },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          status: true,
+          noReactivesUsed: true,
+          service: { select: { code: true, name: true } },
+          movimientosReactivos: {
+            where: { tipo: 'CONSUMO' },
+            select: { id: true },
+            take: 1,
+          },
+        },
+      });
+      if (analyses.length === 0) {
+        const e = new Error('No se puede emitir el informe: la muestra no tiene análisis asignados. Asigna al menos un análisis y complétalo.');
+        e.statusCode = 400;
+        throw e;
+      }
+      const blocked = analyses.flatMap((analysis) => {
+        const label = `${analysis.service.code} — ${analysis.service.name}`;
+        if (analysis.status !== 'DONE') {
+          return [`${label}: está ${analysis.status}. Completa y guarda su resultado.`];
+        }
+        if (!analysis.noReactivesUsed && analysis.movimientosReactivos.length === 0) {
+          return [`${label}: no tiene consumo de reactivos. Registra un consumo o marca «Este análisis no usó reactivos».`];
+        }
+        return [];
+      });
+      if (blocked.length) {
+        const e = new Error(`No se puede emitir el informe. ${blocked.join(' ')}`);
         e.statusCode = 400;
         throw e;
       }
@@ -142,19 +192,8 @@ async function emitReport(req, res, next) {
         }
       });
 
-      const pendingSamples = await tx.sample.count({
-        where: {
-          requestId: sample.requestId,
-          status: { not: 'TERMINADO' }
-        }
-      });
-
-      if (pendingSamples === 0) {
-        await tx.request.update({
-          where: { id: sample.requestId },
-          data: { status: 'DONE' }
-        });
-      }
+      const { recalculateRequestStatus } = require('../services/sampleStatus.recalc');
+      await recalculateRequestStatus(tx, sample.requestId);
 
       return updated;
     });
@@ -216,4 +255,4 @@ async function getMyAnalyses(req, res, next) {
   } catch (e) { next(e); }
 }
 
-module.exports = { getSamples, getSample, patchSampleStatus, getSampleServices, updateServiceStatus, postResult, emitReport, getKanban, assignAnalista, getMyAnalyses };
+module.exports = { getSamples, getSample, patchSampleStatus, getSampleServices, updateServiceStatus, patchNoReactivesUsed, postResult, emitReport, getKanban, assignAnalista, getMyAnalyses };

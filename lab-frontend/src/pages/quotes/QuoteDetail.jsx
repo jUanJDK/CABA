@@ -293,8 +293,17 @@ export default function QuoteDetail() {
       a.download = `acuerdo-${quote.quoteNumber}.pdf`;
       a.click();
       URL.revokeObjectURL(url);
-    } catch {
-      Swal.fire({ icon: 'error', title: 'Error', text: 'No se pudo generar el acuerdo', confirmButtonColor: '#009933' });
+    } catch (error) {
+      let serverMessage = error.response?.data?.message;
+      if (!serverMessage && error.response?.data instanceof Blob) {
+        try {
+          const payload = JSON.parse(await error.response.data.text());
+          serverMessage = payload.message;
+        } catch {
+          // Muestra el mensaje de ayuda de abajo si la respuesta no trae JSON.
+        }
+      }
+      Swal.fire({ icon: 'error', title: 'No se pudo generar el acuerdo', text: serverMessage || 'No se pudo generar el acuerdo. Si falta la plantilla de confidencialidad, súbela en Ajustes > Acuerdo de confidencialidad.', confirmButtonColor: '#009933' });
     } finally {
       setGenerandoAcuerdo(false);
     }

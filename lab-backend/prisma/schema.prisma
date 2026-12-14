@@ -326,6 +326,7 @@ model SampleService {
   repeticion Int @default(1)
 
   status SampleServiceStatus @default(PENDING)
+  noReactivesUsed Boolean @default(false)
 
   assignedTo String?
   assignedToId  String?

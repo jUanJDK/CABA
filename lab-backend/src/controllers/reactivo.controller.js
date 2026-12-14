@@ -205,6 +205,29 @@ async function postMovimiento(req, res, next) {
     }
 
     const movimiento = await prisma.$transaction(async (tx) => {
+      if (tipo === 'CONSUMO' && sampleServiceId) {
+        const foundAnalysis = await tx.sampleService.findUnique({
+          where: { id: sampleServiceId }, select: { id: true, sampleId: true },
+        });
+        if (!foundAnalysis) {
+          const error = new Error('Análisis de muestra no encontrado');
+          error.statusCode = 404;
+          throw error;
+        }
+        const sampleRows = await tx.$queryRaw`SELECT "id", "status" FROM "Sample" WHERE "id" = ${foundAnalysis.sampleId} FOR UPDATE`;
+        const analysisRows = await tx.$queryRaw`SELECT "id", "noReactivesUsed" FROM "SampleService" WHERE "id" = ${sampleServiceId} FOR UPDATE`;
+        if (sampleRows[0]?.status === 'TERMINADO') {
+          const error = new Error('La muestra está terminada; no se pueden registrar más consumos.');
+          error.statusCode = 409;
+          throw error;
+        }
+        if (analysisRows[0].noReactivesUsed) {
+          const error = new Error('Este análisis está marcado como «no usó reactivos». Desmarca esa opción antes de registrar un consumo.');
+          error.statusCode = 400;
+          throw error;
+        }
+      }
+
       const locked = await tx.$queryRaw`
         SELECT "id" FROM "Reactivo" WHERE "id" = ${reactivoId} FOR UPDATE
       `;
@@ -213,7 +236,6 @@ async function postMovimiento(req, res, next) {
         error.statusCode = 404;
         throw error;
       }
-
       const reactivo = await tx.reactivo.findUnique({ where: { id: reactivoId } });
       const unidadMovimiento = unidad || reactivo.unidad;
       if (!REACTIVO_UNITS[unidadMovimiento]) {

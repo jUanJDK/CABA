@@ -161,11 +161,11 @@ export default function SampleDetail() {
       });
 
       loadSampleData();
-    } catch {
+    } catch (error) {
       await Swal.fire({
         icon: "error",
         title: "Error",
-        text: "No se pudo emitir el informe.",
+        text: error.response?.data?.message || "No se pudo emitir el informe. Revisa los análisis y sus consumos.",
       });
     }
   };
@@ -233,9 +233,16 @@ export default function SampleDetail() {
   const allAnalysesDone = analyses.every((a) => a.status === "DONE");
   const canEmitReport =
     sample.status === "LISTO_PARA_INFORME" && allAnalysesDone;
-  const todosConConsumo = analyses
-    .filter((a) => a.status === "DONE")
-    .every((a) => (a.movimientosReactivos?.length || 0) > 0);
+  const todosCumplenConsumo = analyses.length > 0 && analyses.every((analysis) =>
+    analysis.status === "DONE" && (
+      analysis.noReactivesUsed ||
+      analysis.movimientosReactivos?.some((movement) => movement.tipo === 'CONSUMO')
+    )
+  );
+  const analysesMissingConsumption = analyses.filter((analysis) =>
+    analysis.status === 'DONE' && !analysis.noReactivesUsed &&
+    !analysis.movimientosReactivos?.some((movement) => movement.tipo === 'CONSUMO')
+  );
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
@@ -305,18 +312,20 @@ export default function SampleDetail() {
               <div className="flex flex-col items-end gap-1">
                 <Button
                   onClick={handleEmitReport}
-                  disabled={!todosConConsumo}
+                  disabled={!todosCumplenConsumo}
                   className="shadow-sm"
                   style={{
-                    backgroundColor: todosConConsumo ? "#009933" : "#CCCCCC",
+                    backgroundColor: todosCumplenConsumo ? "#009933" : "#CCCCCC",
                   }}
                 >
                   <FileText className="w-4 h-4 mr-2" />
                   Emitir Informe
                 </Button>
-                {!todosConConsumo && (
+                {!todosCumplenConsumo && (
                   <p className="text-xs" style={{ color: "#DC2626" }}>
-                    ⚠ Registra el consumo de reactivos primero
+                    {analysesMissingConsumption.length > 0
+                      ? `Falta consumo o marcar «no usó reactivos»: ${analysesMissingConsumption.map((analysis) => `${analysis.service?.code} — ${analysis.service?.name}`).join('; ')}`
+                      : 'Completa todos los análisis antes de emitir el informe.'}
                   </p>
                 )}
               </div>

@@ -26,7 +26,7 @@ async function generarAcuerdo(req, res, next) {
         if (!quote) return res.status(404).json({ message: 'Cotización no encontrada' });
 
         if (!fs.existsSync(TEMPLATE_PATH)) {
-            return res.status(500).json({ message: 'Template no encontrado. Súbelo en Ajustes.' });
+            return res.status(500).json({ message: 'No se encuentra la plantilla del acuerdo de confidencialidad. Súbela en Ajustes > Acuerdo de confidencialidad e inténtalo otra vez.' });
         }
 
         // Crear o reutilizar acuerdo

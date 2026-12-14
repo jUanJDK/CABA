@@ -8,9 +8,12 @@ const storage = multer.diskStorage({
     // La ruta recibe el ID del análisis asignado; la evidencia se guarda bajo el ID real de la muestra.
     prisma.sampleService.findUnique({
       where: { id: req.params.id },
-      select: { sampleId: true },
+      select: { sampleId: true, sample: { select: { status: true } } },
     }).then((sampleService) => {
       if (!sampleService) return cb(new Error('Análisis de muestra no encontrado'));
+      if (sampleService.sample.status === 'TERMINADO') {
+        return cb(new Error('La muestra está terminada; no se pueden añadir archivos.'));
+      }
       const uploadDir = path.join(__dirname, "../../uploads/evidencias", `sample-${sampleService.sampleId}`);
       fs.mkdirSync(uploadDir, { recursive: true });
       return cb(null, uploadDir);

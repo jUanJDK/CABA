@@ -40,6 +40,7 @@ const adaptSampleAnalysisFromBackend = (backendAnalysis) => {
     id: backendAnalysis.id,
     serviceId: backendAnalysis.serviceId,
     status: backendAnalysis.status,
+    noReactivesUsed: backendAnalysis.noReactivesUsed === true,
     assignedTo: backendAnalysis.assignedTo || null,
     assignedToId: backendAnalysis.assignedToId || null,
     result: backendAnalysis.result
@@ -90,6 +91,13 @@ export const sampleService = {
     return await api.patch(
       `/samples/sample-services/${sampleServiceId}/status`,
       { status },
+    );
+  },
+
+  updateNoReactivesUsed: async (sampleServiceId, noReactivesUsed) => {
+    return await api.patch(
+      `/samples/sample-services/${sampleServiceId}/no-reactives-used`,
+      { noReactivesUsed },
     );
   },
 

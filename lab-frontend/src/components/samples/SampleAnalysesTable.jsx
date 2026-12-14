@@ -10,10 +10,12 @@ import {
   UserPlus,
 } from "lucide-react";
 import Badge from "../ui/Badge";
+import Swal from "sweetalert2";
 import RegistrarConsumoModal from "../inventario/RegistrarConsumoModal";
 import AsignarAnalistaModal from "./AsignarAnalistaModal";
 import { useAuthStore } from "../../store/authStore";
 import api from "../../lib/axios";
+import { sampleService } from "../../services/sampleService";
 import { formatQuantity, parseQuantity, UNIDADES as REACTIVO_UNIDADES } from "../../lib/reactivoUnits";
 
 const statusColors = {
@@ -40,8 +42,26 @@ export default function SampleAnalysesTable({
   const [analysisParaConsumo, setAnalysisParaConsumo] = useState(null);
   const [showAsignarModal, setShowAsignarModal] = useState(false);
   const [analysisParaAsignar, setAnalysisParaAsignar] = useState(null);
+  const [updatingNoReactives, setUpdatingNoReactives] = useState(null);
   const { user } = useAuthStore();
   const isAdmin = user?.role === "ADMIN";
+
+  const toggleNoReactivesUsed = async (analysis, value) => {
+    setUpdatingNoReactives(analysis.id);
+    try {
+      await sampleService.updateNoReactivesUsed(analysis.id, value);
+      await onReload?.();
+    } catch (error) {
+      await Swal.fire({
+        icon: "error",
+        title: "No se pudo guardar",
+        text: error.response?.data?.message || "Revisa el estado del análisis y sus consumos.",
+        confirmButtonColor: "#009933",
+      });
+    } finally {
+      setUpdatingNoReactives(null);
+    }
+  };
 
   const openEvidence = async (file) => {
     const preview = window.open("about:blank", "_blank");
@@ -182,6 +202,19 @@ export default function SampleAnalysesTable({
                 <td className="px-6 py-4 whitespace-nowrap text-right">
                   {!readOnly && (
                     <div className="flex justify-end gap-2">
+                      {(isAdmin || (user?.role === "ANALYST" && analysis.assignedToId === user.id)) && (
+                        <label className="flex max-w-48 items-center gap-2 text-left text-xs text-gray-700">
+                          <input
+                            type="checkbox"
+                            checked={analysis.noReactivesUsed === true}
+                            disabled={updatingNoReactives === analysis.id || (!analysis.noReactivesUsed && (analysis.movimientosReactivos || []).some((movement) => movement.tipo === 'CONSUMO'))}
+                            onChange={(event) => toggleNoReactivesUsed(analysis, event.target.checked)}
+                            className="accent-green-700"
+                            aria-label={`Este análisis no usó reactivos: ${analysis.service?.name}`}
+                          />
+                          <span>Este análisis no usó reactivos</span>
+                        </label>
+                      )}
                       {isAdmin && !analysis.result && (
                         <button
                           onClick={() => {
@@ -293,7 +326,7 @@ export default function SampleAnalysesTable({
                           <FileText className="w-4 h-4" />
                         </button>
                       )}
-                      {analysis.status === "DONE" && (!analysis.assignedToId || !isAdmin) &&  (
+                      {analysis.status === "DONE" && !analysis.noReactivesUsed && (!analysis.assignedToId || !isAdmin) &&  (
                         <button
                           onClick={() => {
                             setAnalysisParaConsumo(analysis);

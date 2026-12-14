@@ -20,6 +20,32 @@ const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });
 
 async function main() {
+  const initialReagentCategories = [
+    'Ácidos',
+    'Bases',
+    'Sales e inorgánicos',
+    'Solventes',
+    'Indicadores y titulantes',
+    'Reactivos colorimétricos',
+    'Estándares y buffers',
+    'Medios de cultivo',
+    'Microbiología: diluyentes y tinciones',
+    'Enzimas',
+  ];
+  const normalizeCategory = (name) => name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLocaleLowerCase('es');
+  const existingCategories = await prisma.categoriaReactivo.findMany({ select: { nombre: true } });
+  const existingNames = new Set(existingCategories.map(({ nombre }) => normalizeCategory(nombre)));
+  const categoriesToCreate = initialReagentCategories
+    .filter((nombre) => !existingNames.has(normalizeCategory(nombre)))
+    .map((nombre) => ({ nombre }));
+  if (categoriesToCreate.length > 0) {
+    await prisma.categoriaReactivo.createMany({ data: categoriesToCreate, skipDuplicates: true });
+  }
+
   const email = "admin@lab.com";
   const password = process.env.ADMIN_PASSWORD;
 

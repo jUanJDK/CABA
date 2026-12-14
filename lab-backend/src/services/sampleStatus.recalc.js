@@ -13,12 +13,48 @@ function computeSampleStatusFromAnalyses(analysisStatuses) {
   return "EN_COLA";
 }
 
+// Only these production states count when deciding whether a request is complete.
+// Future waiting/returned states stay outside this list by design.
+const COUNTED_SAMPLE_STATUSES = [
+  "EN_COLA",
+  "EN_PROCESO",
+  "LISTO_PARA_INFORME",
+  "TERMINADO",
+];
+
+async function recalculateRequestStatus(tx, requestId) {
+  const request = await tx.request.findUnique({
+    where: { id: requestId },
+    select: { id: true, status: true },
+  });
+  if (!request || request.status === "CANCELLED") return request;
+
+  const samples = await tx.sample.findMany({
+    where: { requestId, status: { in: COUNTED_SAMPLE_STATUSES } },
+    select: { status: true },
+  });
+  if (samples.length === 0) return request;
+
+  let nextStatus;
+  if (samples.every((sample) => sample.status === "TERMINADO")) {
+    nextStatus = "DONE";
+  } else if (samples.some((sample) => sample.status === "LISTO_PARA_INFORME")) {
+    nextStatus = "READY_REPORT";
+  } else if (samples.some((sample) => sample.status === "EN_PROCESO")) {
+    nextStatus = "IN_PROGRESS";
+  } else {
+    nextStatus = "OPEN";
+  }
+
+  if (request.status === nextStatus) return request;
+  return tx.request.update({ where: { id: requestId }, data: { status: nextStatus } });
+}
+
 // Recalcula el estado de una muestra y actualiza si es necesario
-async function recalcAndUpdateSampleStatus(sampleId, changedByUserId) {
-  return prisma.$transaction(async (tx) => {
+async function recalcSampleStatusInTransaction(tx, sampleId, changedByUserId) {
     const sample = await tx.sample.findUnique({
       where: { id: sampleId },
-      select: { id: true, status: true },
+      select: { id: true, status: true, requestId: true },
     });
     if (!sample) return null;
 
@@ -33,7 +69,10 @@ async function recalcAndUpdateSampleStatus(sampleId, changedByUserId) {
       analyses.map((a) => a.status),
     );
     if (!nextStatus) return { sample, changed: false };
-    if (nextStatus === sample.status) return { sample, changed: false };
+    if (nextStatus === sample.status) {
+      await recalculateRequestStatus(tx, sample.requestId);
+      return { sample, changed: false };
+    }
 
     const updated = await tx.sample.update({
       where: { id: sampleId },
@@ -51,32 +90,21 @@ async function recalcAndUpdateSampleStatus(sampleId, changedByUserId) {
       },
     });
 
-    // Después de actualizar Sample y escribir historial...
-
-    // Si la muestra quedó TERMINADO, verificar si el Request está completo
-    if (nextStatus === "TERMINADO" || sample.status === "TERMINADO") {
-      const fullSample = await tx.sample.findUnique({
-        where: { id: sampleId },
-        select: { requestId: true },
-      });
-
-      const pendingSamples = await tx.sample.count({
-        where: {
-          requestId: fullSample.requestId,
-          status: { not: "TERMINADO" },
-        },
-      });
-
-      if (pendingSamples === 0) {
-        await tx.request.update({
-          where: { id: fullSample.requestId },
-          data: { status: "DONE" },
-        });
-      }
-    }
+    await recalculateRequestStatus(tx, sample.requestId);
 
     return { sample: updated, changed: true };
-  });
 }
 
-module.exports = { recalcAndUpdateSampleStatus };
+async function recalcAndUpdateSampleStatus(sampleId, changedByUserId) {
+  return prisma.$transaction((tx) =>
+    recalcSampleStatusInTransaction(tx, sampleId, changedByUserId),
+  );
+}
+
+module.exports = {
+  COUNTED_SAMPLE_STATUSES,
+  computeSampleStatusFromAnalyses,
+  recalculateRequestStatus,
+  recalcAndUpdateSampleStatus,
+  recalcSampleStatusInTransaction,
+};

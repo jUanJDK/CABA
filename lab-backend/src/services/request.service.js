@@ -340,6 +340,11 @@ async function getSampleById(id, analystView = false) {
 
 // Cambiar el estado de una muestra con validación de transición y creación de historial
 async function changeSampleStatus(sampleId, toStatus, userId, note) {
+  if (toStatus === 'TERMINADO') {
+    const err = new Error('Una muestra solo puede pasar a TERMINADO mediante «Emitir informe».');
+    err.statusCode = 400;
+    throw err;
+  }
   const sample = await prisma.sample.findUnique({ where: { id: sampleId } });
   if (!sample) {
     const err = new Error("Muestra no encontrada");
@@ -351,7 +356,7 @@ async function changeSampleStatus(sampleId, toStatus, userId, note) {
   const allowed = {
     EN_COLA: ["EN_PROCESO"],
     EN_PROCESO: ["LISTO_PARA_INFORME", "EN_COLA"],
-    LISTO_PARA_INFORME: ["TERMINADO", "EN_PROCESO"],
+    LISTO_PARA_INFORME: ["EN_PROCESO"],
     TERMINADO: [],
   };
 
