@@ -47,6 +47,7 @@ export default function EditClientModal({ isOpen, onClose, client, onSaved }) {
   const validate = () => {
     const newErrors = {};
     if (!formData.name.trim()) newErrors.name = 'El nombre es obligatorio';
+    if (!formData.cedula?.trim()) newErrors.cedula = 'La cédula, RUC o pasaporte es obligatorio';
     if (formData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
       newErrors.email = 'Email inválido';
     }
@@ -132,10 +133,11 @@ export default function EditClientModal({ isOpen, onClose, client, onSaved }) {
           />
 
           <Input
-            label="Cédula / RUC"
+            label="Cédula, RUC o pasaporte *"
             name="cedula"
             value={formData.cedula}
             onChange={handleChange}
+            error={errors.cedula}
             icon={User}
             placeholder="Ej: 1234567890"
           />

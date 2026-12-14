@@ -54,3 +54,10 @@ test('observación requiere una nota; aprobación solo cambia el estado permitid
   assert.equal(reviewExternalRequestSchema.safeParse({ reviewStatus: 'APPROVED' }).success, true);
   assert.equal(reviewExternalRequestSchema.safeParse({ reviewStatus: 'PENDING_REVIEW' }).success, false);
 });
+
+test('exige cédula, RUC o pasaporte, sin imponer formato', () => {
+  const { cedulaRuc, ...without } = validSubmission();
+  assert.equal(createExternalRequestSchema.safeParse(without).success, false);
+  assert.equal(createExternalRequestSchema.safeParse({ ...validSubmission(), cedulaRuc: '   ' }).success, false);
+  assert.equal(createExternalRequestSchema.safeParse({ ...validSubmission(), cedulaRuc: 'AB123456' }).success, true);
+});

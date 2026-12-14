@@ -19,7 +19,8 @@ const publicSampleSchema = z.object({
 
 const createExternalRequestSchema = z.object({
   requesterName: z.string().trim().min(2).max(200),
-  cedulaRuc: z.string().trim().max(30).optional().default(''),
+  cedulaRuc: z.string({ error: 'Escribe tu cédula, RUC o pasaporte' }).trim()
+    .min(1, 'Escribe tu cédula, RUC o pasaporte').max(30),
   address: z.string().trim().min(3).max(500),
   city: z.string().trim().min(2).max(120),
   province: z.string().trim().min(2).max(120),

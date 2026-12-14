@@ -135,7 +135,7 @@ export default function PublicRequest() {
           <PublicPanel title="1. Datos del solicitante">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Persona o empresa" name="requesterName" value={form.requesterName} onChange={updateField} required maxLength={200} />
-              <Field label="Cédula / RUC" name="cedulaRuc" value={form.cedulaRuc} onChange={updateField} maxLength={30} />
+              <Field label="Cédula, RUC o pasaporte" name="cedulaRuc" value={form.cedulaRuc} onChange={updateField} required maxLength={30} />
               <Field label="Dirección" name="address" value={form.address} onChange={updateField} required maxLength={500} />
               <Field label="Ciudad" name="city" value={form.city} onChange={updateField} required maxLength={120} />
               <Field label="Provincia" name="province" value={form.province} onChange={updateField} required maxLength={120} />

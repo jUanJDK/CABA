@@ -77,6 +77,8 @@ export default function ClientForm() {
       newErrors.name = 'El nombre es obligatorio';
     }
 
+    if (!formData.cedula?.trim()) newErrors.cedula = 'La cédula, RUC o pasaporte es obligatorio';
+
     if (formData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
       newErrors.email = 'Email inválido';
     }
@@ -207,7 +209,7 @@ export default function ClientForm() {
           {/* Cédula */}
           <div className="md:col-span-2">
             <Input
-              label="Cédula / RUC"
+              label="Cédula, RUC o pasaporte *"
               name="cedula"
               value={formData.cedula}
               onChange={handleChange}
