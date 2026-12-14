@@ -103,12 +103,12 @@ export default function QuoteDetail() {
         timer: 2000,
         timerProgressBar: true,
       });
-      //eslint-disable-next-line
     } catch (error) {
+      await loadQuote();
       Swal.fire({
         icon: "error",
         title: "Error",
-        text: "No se pudo aprobar la cotización",
+        text: error.response?.data?.message || "No se pudo aprobar la cotización",
         confirmButtonColor: "#009933",
       });
     } finally {

@@ -1,4 +1,5 @@
 const { prisma } = require("../db/prisma");
+const { assertConvertible } = require("./quoteStatus");
 
 function nextRequestNumber() {
   // Simple por ahora. Si ya tienes correlativo real, reemplázalo.
@@ -55,7 +56,8 @@ async function convertQuoteToRequest(quoteId, { samples }, userId) {
   }
 
   return prisma.$transaction(async (tx) => {
-    // 1) Traer cotización + items (usando numericId)
+    // 1) Bloquear y traer cotización + items (usando numericId)
+    await tx.$queryRaw`SELECT "id" FROM "Quote" WHERE "id" = ${numericId} FOR UPDATE`;
     const quote = await tx.quote.findUnique({
       where: { id: numericId },
       include: {
@@ -71,12 +73,8 @@ async function convertQuoteToRequest(quoteId, { samples }, userId) {
       throw err;
     }
 
-    // Evitar doble conversión
-    if (quote.status === "CONVERTED") {
-      const err = new Error("Esta cotización ya fue convertida.");
-      err.statusCode = 409;
-      throw err;
-    }
+    // Solo cotizaciones aceptadas y aún sin convertir
+    assertConvertible(quote.status);
 
     if (!quote.items || quote.items.length === 0) {
       const err = new Error(

@@ -8,6 +8,7 @@ const {
 } = require("../services/quote.service");
 const { convertQuoteToRequest } = require("../services/quoteConvert.service");
 const { updateQuote } = require('../services/quote.service');
+const { assertStatusChange } = require("../services/quoteStatus");
 
 async function cancelarVencidas() {
   const hoy = new Date();
@@ -72,21 +73,37 @@ async function getQuotes(req, res, next) {
 
 async function updateQuoteStatus(req, res, next) {
   try {
-    const { id } = req.params;
     const { status } = req.body;
-
-    // Validar que el estado sea válido (según tu enum en Prisma)
-    const validStatuses = ['DRAFT', 'SENT', 'APPROVED', 'CANCELLED', 'CONVERTED'];
-    if (!validStatuses.includes(status)) {
-      return res.status(400).json({ message: "Estado no válido" });
+    const quoteId = parseInt(req.params.id, 10);
+    if (isNaN(quoteId)) {
+      return res.status(400).json({ message: "ID de cotización inválido" });
     }
 
-    // Convertir id a número (si tu DB usa Int)
-    const quoteId = parseInt(id);
-
-    const updatedQuote = await prisma.quote.update({
-      where: { id: quoteId },
-      data: { status },
+    const updatedQuote = await prisma.$transaction(async (tx) => {
+      // Bloquea la cotización para no cruzarse con una conversión simultánea.
+      await tx.$queryRaw`SELECT "id" FROM "Quote" WHERE "id" = ${quoteId} FOR UPDATE`;
+      const quote = await tx.quote.findUnique({
+        where: { id: quoteId },
+        select: {
+          status: true,
+          validUntil: true,
+          client: { select: { acuerdoFirmado: true } },
+          request: { select: { id: true } },
+        },
+      });
+      if (!quote) {
+        const error = new Error("Cotización no encontrada");
+        error.statusCode = 404;
+        throw error;
+      }
+      assertStatusChange({
+        from: quote.status,
+        to: status,
+        acuerdoFirmado: quote.client.acuerdoFirmado,
+        validUntil: quote.validUntil,
+        hasRequest: Boolean(quote.request),
+      });
+      return tx.quote.update({ where: { id: quoteId }, data: { status } });
     });
 
     res.json(updatedQuote);
