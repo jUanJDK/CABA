@@ -18,6 +18,7 @@ import { clientService } from '../../services/clientService';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import Swal from 'sweetalert2';
+import { showWarnings } from '../../lib/showWarnings';
 
 export default function ClientForm() {
   const { id } = useParams();
@@ -99,7 +100,8 @@ export default function ClientForm() {
 
     try {
       if (isEditing) {
-        await clientService.update(id, formData);
+        const { data } = await clientService.update(id, formData);
+        await showWarnings(data.warnings);
         await Swal.fire({
           icon: 'success',
           title: '¡Cliente actualizado!',
@@ -109,7 +111,8 @@ export default function ClientForm() {
           timerProgressBar: true
         });
       } else {
-        await clientService.create(formData);
+        const { data } = await clientService.create(formData);
+        await showWarnings(data.warnings);
         await Swal.fire({
           toast: true,
           position: 'top-end',

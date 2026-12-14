@@ -15,6 +15,7 @@ import Modal from '../ui/Modal';
 import Button from '../ui/Button';
 import Input from '../ui/Input';
 import { clientService } from '../../services/clientService';
+import { showWarnings } from '../../lib/showWarnings';
 
 export default function EditClientModal({ isOpen, onClose, client, onSaved }) {
   const [formData, setFormData] = useState({
@@ -62,7 +63,8 @@ export default function EditClientModal({ isOpen, onClose, client, onSaved }) {
     }
     setSaving(true);
     try {
-      await clientService.update(client.id, formData);
+      const { data } = await clientService.update(client.id, formData);
+      await showWarnings(data.warnings);
       setShowSuccess(true);
       setTimeout(() => {
         onSaved();
