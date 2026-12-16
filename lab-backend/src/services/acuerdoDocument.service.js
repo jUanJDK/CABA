@@ -8,6 +8,29 @@ const TEMPLATE_PATH = path.join(__dirname, '../../templates/acuerdo_confidencial
 const XML_TEXT_NODE = /(<w:t\b[^>]*>)([\s\S]*?)(<\/w:t>)/g;
 const BLANK = /_{3,}/g;
 const EXPECTED_BLANKS = 18;
+const ARCHIVE_DIR = () => process.env.ACUERDOS_DIR || path.join(__dirname, '../../storage/acuerdos');
+
+// El primer Word generado se guarda; las descargas siguientes salen de esa copia,
+// aunque después cambien la ficha del cliente o la plantilla.
+async function archivedDocx(key, build) {
+  const file = path.join(ARCHIVE_DIR(), `${key.replace(/[^A-Za-z0-9-]/g, '_')}.docx`);
+  try {
+    return await fs.promises.readFile(file);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  await fs.promises.mkdir(path.dirname(file), { recursive: true });
+  const partial = `${file}.${process.pid}-${Date.now()}.tmp`;
+  await fs.promises.writeFile(partial, await build());
+  try {
+    await fs.promises.link(partial, file); // falla si otra petición ya lo guardó
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+  } finally {
+    await fs.promises.rm(partial, { force: true });
+  }
+  return fs.promises.readFile(file);
+}
 
 function escapeXml(value) {
   return String(value ?? '').replace(/[<>&"']/g, (c) => ({
@@ -45,7 +68,7 @@ function blankValues({ codigo, fechaEmision, usuarioNombre, usuarioCedula, labor
   ];
 }
 
-async function generateAcuerdoPdf(data, { format = 'pdf' } = {}) {
+async function buildDocx(data) {
   if (!fs.existsSync(TEMPLATE_PATH)) {
     const err = new Error('No se encuentra la plantilla del acuerdo de confidencialidad (templates/acuerdo_confidencialidad.docx).');
     err.statusCode = 500;
@@ -55,12 +78,16 @@ async function generateAcuerdoPdf(data, { format = 'pdf' } = {}) {
   const documentFile = zip.file('word/document.xml');
   if (!documentFile) throw new Error('La plantilla Word no contiene word/document.xml');
   zip.file('word/document.xml', fillBlanks(await documentFile.async('string'), blankValues(data)));
+  return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+}
+
+async function generateAcuerdoPdf(data, { format = 'pdf', archiveKey } = {}) {
+  const docx = archiveKey ? await archivedDocx(archiveKey, () => buildDocx(data)) : await buildDocx(data);
+  if (format === 'docx') return docx;
 
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'caba-acuerdo-'));
   try {
     const docxPath = path.join(dir, 'acuerdo.docx');
-    const docx = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
-    if (format === 'docx') return docx;
     await fs.promises.writeFile(docxPath, docx);
     try {
       return await convertDocxToPdf(docxPath, dir);

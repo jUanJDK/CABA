@@ -51,7 +51,7 @@ async function generarAcuerdo(req, res, next) {
             usuarioCedula: quote.client.cedula,
             laboratorioNombre: acuerdo.creadoPor,
             laboratorioCargo: 'Resp. de Laboratorios CABA',
-        }, { format });
+        }, { format, archiveKey: `${acuerdo.codigo}-${quote.clientId}` });
         sendDocument(res, buffer, `acuerdo-${acuerdo.codigo}`, format);
 
     } catch (e) { next(e); }

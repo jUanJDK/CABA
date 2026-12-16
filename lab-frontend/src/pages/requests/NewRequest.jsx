@@ -81,12 +81,28 @@ const CONTACT_FIELDS = [
   ['solicitanteCorreo', 'Correo', 'email'],
 ];
 
-function SourceNote({ value, source, sourceName }) {
+function SourceNote({ value, source, origin }) {
   const [text, color] = String(value ?? '') === ''
-    ? [source ? `Vaciado (ficha: ${source})` : 'Falta llenar', source ? '#92400E' : '#6B7280']
+    ? [source ? `Vaciado (antes: ${source})` : 'Falta llenar', source ? '#92400E' : '#6B7280']
     : !source ? ['Escrito ahora', '#1D4ED8']
-      : value === source ? [`De ${sourceName}`, '#15803D'] : [`Corregido (ficha: ${source})`, '#92400E'];
+      : value === source ? [origin, '#15803D'] : [`Corregido (antes: ${source})`, '#92400E'];
   return <p className="mt-1 text-xs" style={{ color }}>● {text}</p>;
+}
+
+// Muestras del formulario público; los análisis se limitan a lo cotizado.
+function samplesForQuote(quote) {
+  const submitted = quote.externalSubmission?.samples ?? [];
+  if (!submitted.length) return [blankSample()];
+  const left = new Map(quote.items.map((item) => [item.serviceId, item.quantity]));
+  return submitted.map((sample) => {
+    const fields = { sampleName: sample.sampleName || '', lote: sample.lote || '', fechaElaboracion: sample.fechaElaboracion?.slice(0, 10) || '' };
+    const serviceIds = sample.analyses.map(({ serviceId }) => serviceId).filter((serviceId) => {
+      const available = left.get(serviceId) || 0;
+      if (available > 0) left.set(serviceId, available - 1);
+      return available > 0;
+    });
+    return { key: `${Math.random()}`, ...fields, serviceIds, source: fields };
+  });
 }
 
 // Análisis de una muestra limitados a lo cotizado; admite repeticiones.
@@ -152,9 +168,10 @@ export default function NewRequest() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const submissionId = searchParams.get('submission');
-  // Recepción de una cotización hecha sin formulario: no se llena nada que no exista.
+  // Recepción de una cotización aceptada: no se llena nada que no exista.
   const quoteId = searchParams.get('quote');
   const [quote, setQuote] = useState(null);
+  const [sources, setSources] = useState({});
   const [submissionNotice, setSubmissionNotice] = useState(null);
   const [form, setForm] = useState(() => ({ ...initialForm(), ...(quoteId ? { fechaRecepcion: '' } : {}) }));
   const [samples, setSamples] = useState([blankSample()]);
@@ -177,15 +194,21 @@ export default function NewRequest() {
         if (!active) return;
         if (quoteResult) {
           const data = quoteResult.data;
-          if (data.status !== 'APPROVED' || data.externalSubmission) {
-            setCatalogError('Esta cotización no se puede recibir desde aquí. Vuelve a la cotización.');
+          if (data.status !== 'APPROVED') {
+            setCatalogError('Esta cotización no se puede recibir. Vuelve a la cotización.');
           } else {
+            const sent = data.externalSubmission;
+            const client = clientResult.data.find((item) => item.id === data.clientId);
+            const contact = sent
+              ? { solicitanteDireccion: sent.address, solicitanteCiudad: sent.city, solicitanteTelefono: sent.phone, solicitanteCorreo: sent.email }
+              : Object.fromEntries(CONTACT_FIELDS.map(([name, , field]) => [name, client?.[field]]));
+            const fromForm = sent ? formFromSubmission(sent) : {};
+            delete fromForm.clientId;
+            const prefilled = Object.fromEntries(Object.entries({ ...fromForm, ...contact }).map(([name, value]) => [name, value || '']));
             setQuote(data);
-            setForm((previous) => ({
-              ...previous,
-              clientId: data.clientId,
-              ...Object.fromEntries(CONTACT_FIELDS.map(([name, , field]) => [name, clientResult.data.find((client) => client.id === data.clientId)?.[field] || ''])),
-            }));
+            setSources(prefilled);
+            setForm((previous) => ({ ...previous, ...prefilled, clientId: data.clientId }));
+            setSamples(samplesForQuote(data));
           }
         }
         if (submissionResult) {
@@ -223,9 +246,14 @@ export default function NewRequest() {
   const unassigned = quote ? quote.items.reduce((total, item) => total + item.quantity - (used[item.serviceId] || 0), 0) : 0;
 
   // En la recepción de una cotización cada campo muestra de dónde salió.
-  const withNote = (name, field, source) => (quoteId
-    ? <div>{field}<SourceNote value={form[name]} source={source} sourceName="la ficha del cliente" /></div>
+  const sent = quote?.externalSubmission;
+  const origin = sent ? 'Del formulario' : 'De la ficha del cliente';
+  const withNote = (name, field) => (quoteId
+    ? <div>{field}<SourceNote value={form[name]} source={sources[name]} origin={origin} /></div>
     : field);
+  const sampleNote = (sample, name) => (quoteId && sample.source
+    ? <SourceNote value={sample[name]} source={sample.source[name]} origin={origin} />
+    : null);
   const editSampleAnalyses = (sampleKey, change) => {
     setSamples((previous) => previous.map((sample) => (
       sample.key === sampleKey ? { ...sample, serviceIds: change(sample.serviceIds) } : sample
@@ -387,9 +415,10 @@ export default function NewRequest() {
         <Section title="1. Datos del cliente">
           {quoteId ? selectedClient && (
             <div className="space-y-4">
-              <p className="rounded-xl p-4 text-sm" style={{ backgroundColor: '#F9F9F9', color: '#555555' }}><strong>Solicitante:</strong> {selectedClient.name} · <strong>Cédula / RUC:</strong> {selectedClient.cedula || '—'}</p>
+              <p className="rounded-xl p-4 text-sm" style={{ backgroundColor: '#F9F9F9', color: '#555555' }}><strong>Solicitante:</strong> {sent ? sent.requesterName : selectedClient.name} · <strong>Cédula / RUC:</strong> {(sent ? sent.cedulaRuc : selectedClient.cedula) || '—'}
+                {sent && <span className="block text-xs">Del formulario {sent.reference}. Ficha del cliente: {selectedClient.name} · {selectedClient.cedula || '—'}</span>}</p>
               <div className="grid sm:grid-cols-2 gap-4">
-                {CONTACT_FIELDS.map(([name, label, field]) => <div key={name}>{withNote(name, <Input label={label} name={name} value={form[name] ?? ''} onChange={changeField} maxLength={500} />, selectedClient[field])}</div>)}
+                {CONTACT_FIELDS.map(([name, label]) => <div key={name}>{withNote(name, <Input label={label} name={name} value={form[name] ?? ''} onChange={changeField} maxLength={500} />)}</div>)}
               </div>
               <p className="text-xs text-gray-500">Corregir aquí cambia solo esta solicitud, no la ficha del cliente.</p>
             </div>
@@ -446,9 +475,9 @@ export default function NewRequest() {
                   </Button>
                 </div>
                 <div className="grid sm:grid-cols-2 gap-4">
-                  <Input label="Identificación / tratamiento *" value={sample.sampleName} onChange={(event) => changeSample(sample.key, 'sampleName', event.target.value)} required maxLength={300} />
-                  <Input label="Lote" value={sample.lote} onChange={(event) => changeSample(sample.key, 'lote', event.target.value)} maxLength={300} />
-                  <Input label="Fecha de elaboración" type="date" value={sample.fechaElaboracion} onChange={(event) => changeSample(sample.key, 'fechaElaboracion', event.target.value)} />
+                  <div><Input label="Identificación / tratamiento *" value={sample.sampleName} onChange={(event) => changeSample(sample.key, 'sampleName', event.target.value)} required maxLength={300} />{sampleNote(sample, 'sampleName')}</div>
+                  <div><Input label="Lote" value={sample.lote} onChange={(event) => changeSample(sample.key, 'lote', event.target.value)} maxLength={300} />{sampleNote(sample, 'lote')}</div>
+                  <div><Input label="Fecha de elaboración" type="date" value={sample.fechaElaboracion} onChange={(event) => changeSample(sample.key, 'fechaElaboracion', event.target.value)} />{sampleNote(sample, 'fechaElaboracion')}</div>
                 </div>
                 {quoteId && (
                   <div className="grid sm:grid-cols-2 gap-4">

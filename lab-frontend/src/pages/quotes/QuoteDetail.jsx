@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import Swal from "sweetalert2";
 import { quoteService } from "../../services/quoteService";
-import ConvertToRequestModal from "../../components/quotes/ConvertToRequestModal";
 import EditQuoteModal from "../../components/quotes/EditQuoteModal";
 import Button from "../../components/ui/Button";
 import Badge from "../../components/ui/Badge";
@@ -46,8 +45,6 @@ export default function QuoteDetail() {
   const navigate = useNavigate();
   const [quote, setQuote] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [showConvertModal, setShowConvertModal] = useState(false);
-  const [converting, setConverting] = useState(false);
   const [approving, setApproving] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [generandoAcuerdo, setGenerandoAcuerdo] = useState(false);
@@ -114,44 +111,6 @@ export default function QuoteDetail() {
       });
     } finally {
       setApproving(false);
-    }
-  };
-
-  const handleConvert = async (samplesData) => {
-    setConverting(true);
-    try {
-      const response = await quoteService.convert(id, samplesData);
-
-      const requestId = response.data?.requestId || response.data?.request?.id;
-
-      if (requestId) {
-        await Swal.fire({
-          icon: "success",
-          title: "¡Conversión exitosa!",
-          text: "La cotización se ha convertido en solicitud correctamente",
-          showConfirmButton: false,
-          timer: 2000,
-          timerProgressBar: true,
-        });
-        navigate(`/requests/${requestId}`);
-      } else {
-        Swal.fire({
-          icon: "warning",
-          title: "Atención",
-          text: "Conversión exitosa pero no se pudo obtener el ID de la solicitud",
-          confirmButtonColor: "#009933",
-        });
-      }
-    } catch (error) {
-      Swal.fire({
-        icon: "error",
-        title: "Error al convertir",
-        text: error.response?.data?.message || error.message,
-        confirmButtonColor: "#009933",
-      });
-    } finally {
-      setConverting(false);
-      setShowConvertModal(false);
     }
   };
 
@@ -446,7 +405,7 @@ export default function QuoteDetail() {
 
             {quote.status === "APPROVED" && (
               <Button
-                onClick={() => (quote.externalSubmission ? setShowConvertModal(true) : navigate(`/requests/new?quote=${quote.id}`))}
+                onClick={() => navigate(`/requests/new?quote=${quote.id}`)}
                 className="shadow-sm"
                 style={{ backgroundColor: "#FFCC33", color: "#333333" }}
               >
@@ -742,14 +701,6 @@ export default function QuoteDetail() {
         onSaved={loadQuote}
       />
 
-      <ConvertToRequestModal
-        isOpen={showConvertModal}
-        onClose={() => setShowConvertModal(false)}
-        onConfirm={handleConvert}
-        loading={converting}
-        quoteItems={quote.items ?? []}
-        submission={quote.externalSubmission}
-      />
     </div>
   );
 }

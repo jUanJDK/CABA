@@ -87,35 +87,26 @@ async function convertQuoteToRequest(quoteId, { samples, reception }, userId) {
     }
 
     const submission = await tx.externalRequestSubmission.findUnique({ where: { quoteId: quote.id } });
-    // La muestra se recibe en este momento; la fecha es la local del laboratorio.
-    const now = new Date();
-    const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
-
-    // Sin formulario público no hay datos de recepción: los escribe ADMIN, no se suponen.
-    let received = null;
-    if (!submission) {
-      if (!reception) throw ruleError("Completa la recepción de la muestra antes de convertir la cotización.", 400);
-      if (samples.some((s) => !String(s.sampleName || "").trim())) {
-        throw ruleError("Cada muestra necesita una identificación.", 400);
-      }
-      const receiver = await tx.user.findFirst({ where: { id: reception.receptadoPorId, isActive: true }, select: { id: true } });
-      if (!receiver) throw ruleError("El usuario que recepta debe existir y estar activo", 400);
-      const day = (value) => (value ? new Date(`${value}T00:00:00.000Z`) : null);
-      const written = Object.fromEntries(Object.entries(reception).map(([key, value]) => [key, value === "" || value === undefined ? null : value]));
-      received = {
-        ...requestFieldsFromClient(quote.client),
-        ...written,
-        fechaToma: day(written.fechaToma),
-        fechaRecepcion: day(written.fechaRecepcion),
-      };
+    // Lo que ADMIN revisó en «Recepción de muestra». Lo que no existe no se supone.
+    if (!reception) throw ruleError("Completa la recepción de la muestra antes de convertir la cotización.", 400);
+    if (samples.some((s) => !String(s.sampleName || "").trim())) {
+      throw ruleError("Cada muestra necesita una identificación.", 400);
     }
+    const receiver = await tx.user.findFirst({ where: { id: reception.receptadoPorId, isActive: true }, select: { id: true } });
+    if (!receiver) throw ruleError("El usuario que recepta debe existir y estar activo", 400);
+    const day = (value) => (value ? new Date(`${value}T00:00:00.000Z`) : null);
+    const written = Object.fromEntries(Object.entries(reception).map(([key, value]) => [key, value === "" || value === undefined ? null : value]));
+    const received = {
+      ...(submission ? requestFieldsFromSubmission(submission) : requestFieldsFromClient(quote.client)),
+      ...written,
+      fechaToma: day(written.fechaToma),
+      fechaRecepcion: day(written.fechaRecepcion),
+    };
 
     // 2) Crear Request (Solicitud)
     const request = await tx.request.create({
       data: {
-        ...(submission
-          ? { ...requestFieldsFromSubmission(submission), fechaRecepcion: today, receptadoPorId: userId }
-          : received),
+        ...received,
         numeroMuestras: samples.length,
         requestNumber: nextRequestNumber(),
         clientId: quote.clientId,
