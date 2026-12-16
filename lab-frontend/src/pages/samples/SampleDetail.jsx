@@ -357,7 +357,7 @@ export default function SampleDetail() {
                 {!todosCumplenConsumo && (
                   <p className="text-xs" style={{ color: "#DC2626" }}>
                     {analysesMissingConsumption.length > 0
-                      ? `Falta consumo o marcar «no usó reactivos»: ${analysesMissingConsumption.map((analysis) => `${analysis.service?.code} — ${analysis.service?.name}`).join('; ')}`
+                      ? `El analista debe registrar el consumo o responder «No usé reactivos»: ${analysesMissingConsumption.map((analysis) => `${analysis.service?.code} — ${analysis.service?.name}`).join('; ')}`
                       : 'Completa todos los análisis antes de emitir el informe.'}
                   </p>
                 )}

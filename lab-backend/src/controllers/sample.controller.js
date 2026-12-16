@@ -164,7 +164,7 @@ async function emitReport(req, res, next) {
           return [`${label}: está ${analysis.status}. Completa y guarda su resultado.`];
         }
         if (!analysis.noReactivesUsed && analysis.movimientosReactivos.length === 0) {
-          return [`${label}: no tiene consumo de reactivos. Registra un consumo o marca «Este análisis no usó reactivos».`];
+          return [`${label}: no tiene consumo de reactivos. El analista debe registrar el consumo o responder «No usé reactivos».`];
         }
         return [];
       });

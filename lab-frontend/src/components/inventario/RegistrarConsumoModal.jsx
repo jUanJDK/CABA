@@ -25,6 +25,7 @@ export default function RegistrarConsumoModal({
   onClose,
   analysis,
   onSaved,
+  onNoReactives,
 }) {
   const [reactivos, setReactivos] = useState([]);
   const [consumos, setConsumos] = useState([
@@ -228,6 +229,20 @@ export default function RegistrarConsumoModal({
                 {analysis.service?.name}
               </p>
             </div>
+          </div>
+        )}
+
+        {onNoReactives && (
+          <div className="rounded-xl p-4 flex flex-wrap items-center justify-between gap-3" style={{ border: "1px solid #E5E5E5" }}>
+            <p className="text-sm" style={{ color: "#333333" }}>¿No usaste reactivos en este análisis?</p>
+            <button
+              type="button"
+              onClick={onNoReactives}
+              disabled={saving}
+              className="px-4 py-2 rounded-xl text-sm font-medium border border-green-700 text-green-700 hover:bg-green-50 disabled:opacity-50"
+            >
+              No usé reactivos
+            </button>
           </div>
         )}
 

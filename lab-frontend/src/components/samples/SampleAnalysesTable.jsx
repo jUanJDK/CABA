@@ -207,24 +207,21 @@ export default function SampleAnalysesTable({
                 <td className="px-6 py-4 whitespace-nowrap text-right">
                   {!readOnly && (
                     <div className="flex justify-end gap-2">
-                      {answersReactives(analysis) ? (
-                        <label className="flex max-w-48 items-center gap-2 text-left text-xs text-gray-700">
-                          <input
-                            type="checkbox"
-                            checked={analysis.noReactivesUsed === true}
-                            disabled={updatingNoReactives === analysis.id || (!analysis.noReactivesUsed && (analysis.movimientosReactivos || []).some((movement) => movement.tipo === 'CONSUMO'))}
-                            onChange={(event) => toggleNoReactivesUsed(analysis, event.target.checked)}
-                            className="accent-green-700"
-                            aria-label={`Este análisis no usó reactivos: ${analysis.service?.name}`}
-                          />
-                          <span>Este análisis no usó reactivos</span>
-                        </label>
-                      ) : (
-                        <span className="text-xs self-center" style={{ color: analysis.noReactivesUsed || hasConsumption(analysis) ? "#666666" : "#996600" }}>
-                          {analysis.noReactivesUsed
-                            ? "No usó reactivos"
-                            : hasConsumption(analysis) ? "Usó reactivos (ver detalle)" : "Reactivos sin responder"}
-                        </span>
+                      <span className="text-xs self-center" style={{ color: analysis.noReactivesUsed || hasConsumption(analysis) ? "#666666" : "#996600" }}>
+                        {analysis.noReactivesUsed
+                          ? "No usó reactivos"
+                          : hasConsumption(analysis) ? "Usó reactivos (ver detalle)" : "Reactivos sin responder"}
+                      </span>
+                      {analysis.noReactivesUsed && answersReactives(analysis) && (
+                        <button
+                          type="button"
+                          onClick={() => toggleNoReactivesUsed(analysis, false)}
+                          disabled={updatingNoReactives === analysis.id}
+                          className="text-xs self-center underline text-green-700 disabled:opacity-50"
+                          aria-label={`Cambiar la respuesta sobre reactivos: ${analysis.service?.name}`}
+                        >
+                          Cambiar
+                        </button>
                       )}
                       {isAdmin && !analysis.result && (
                         <button
@@ -374,7 +371,7 @@ export default function SampleAnalysesTable({
                           }}
                           title={
                             analysis.movimientosReactivos?.length === 0
-                              ? "⚠ Debes registrar consumo de reactivos"
+                              ? "⚠ Indica si usaste reactivos"
                               : "Ver consumos registrados"
                           }
                         >
@@ -642,6 +639,16 @@ export default function SampleAnalysesTable({
           setAnalysisParaConsumo(null);
         }}
         analysis={analysisParaConsumo}
+        onNoReactives={
+          analysisParaConsumo && !hasConsumption(analysisParaConsumo)
+            ? async () => {
+                const analysis = analysisParaConsumo;
+                setShowConsumoModal(false);
+                setAnalysisParaConsumo(null);
+                await toggleNoReactivesUsed(analysis, true);
+              }
+            : undefined
+        }
         onSaved={() => {
           setShowConsumoModal(false);
           setAnalysisParaConsumo(null);
