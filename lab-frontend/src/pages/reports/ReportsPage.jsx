@@ -21,6 +21,7 @@ import HighchartsReact from 'highcharts-react-official';
 import * as XLSX from 'xlsx';
 import { reportService } from '../../services/reportService';
 import { formatQuantity, parseQuantity, UNIDADES } from '../../lib/reactivoUnits';
+import { localDay } from '../../lib/dates';
 
 const PERIODOS = [
   { label: 'Hoy', value: 'hoy' },
@@ -31,18 +32,18 @@ const PERIODOS = [
 
 const getPeriodoFechas = (periodo) => {
   const hoy = new Date();
-  const hasta = hoy.toISOString().split('T')[0];
+  const hasta = localDay(hoy);
   switch (periodo) {
     case 'hoy':
       return { desde: hasta, hasta };
     case 'semana': {
       const lunes = new Date(hoy);
       lunes.setDate(hoy.getDate() - hoy.getDay() + 1);
-      return { desde: lunes.toISOString().split('T')[0], hasta };
+      return { desde: localDay(lunes), hasta };
     }
     case 'mes': {
       const inicio = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
-      return { desde: inicio.toISOString().split('T')[0], hasta };
+      return { desde: localDay(inicio), hasta };
     }
     default:
       return { desde: null, hasta: null };
@@ -102,7 +103,7 @@ export default function ReportsPage() {
     })));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Muestras');
-    XLSX.writeFile(wb, `reporte-muestras-${new Date().toISOString().split('T')[0]}.xlsx`);
+    XLSX.writeFile(wb, `reporte-muestras-${localDay()}.xlsx`);
   };
 
   const exportarAnalistas = () => {
@@ -117,7 +118,7 @@ export default function ReportsPage() {
     })));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Analistas');
-    XLSX.writeFile(wb, `reporte-analistas-${new Date().toISOString().split('T')[0]}.xlsx`);
+    XLSX.writeFile(wb, `reporte-analistas-${localDay()}.xlsx`);
   };
 
   const chartProduccion = {

@@ -1,15 +1,5 @@
 // lib/utils.js
-export const formatDate = (dateString) => {
-  if (!dateString) return 'N/A';
-  const date = new Date(dateString);
-  return date.toLocaleDateString('es-CL', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit'
-  });
-};
+export { formatDate } from './dates';
 
 export const formatCurrency = (amount) => {
   if (!amount && amount !== 0) return 'N/A';

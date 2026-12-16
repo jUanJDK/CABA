@@ -3,6 +3,7 @@ import { Calendar, Save } from 'lucide-react';
 import Modal from '../ui/Modal';
 import { equipoService } from '../../services/equipoService';
 import Swal from 'sweetalert2';
+import { parseDay, localDay } from '../../lib/dates';
 
 export default function RegistrarCalibracionModal({ isOpen, onClose, equipo, onSaved }) {
   const [fecha, setFecha] = useState('');
@@ -28,7 +29,7 @@ export default function RegistrarCalibracionModal({ isOpen, onClose, equipo, onS
       await Swal.fire({
         icon: 'success',
         title: '¡Calibración registrada!',
-        text: `Próxima calibración: ${new Date(fecha).toLocaleDateString('es-EC')}`,
+        text: `Próxima calibración: ${parseDay(fecha).toLocaleDateString('es-EC')}`,
         confirmButtonColor: '#009933',
         timer: 2000,
         timerProgressBar: true
@@ -57,7 +58,7 @@ export default function RegistrarCalibracionModal({ isOpen, onClose, equipo, onS
               <p className="text-sm font-medium" style={{ color: '#009933' }}>{equipo.nombre}</p>
               <p className="text-xs" style={{ color: '#666666' }}>
                 Calibración anterior: {equipo.fechaCalibracion
-                  ? new Date(equipo.fechaCalibracion).toLocaleDateString('es-EC')
+                  ? parseDay(equipo.fechaCalibracion).toLocaleDateString('es-EC')
                   : 'Sin registro'}
               </p>
             </div>
@@ -72,7 +73,7 @@ export default function RegistrarCalibracionModal({ isOpen, onClose, equipo, onS
             type="date"
             value={fecha}
             onChange={(e) => setFecha(e.target.value)}
-            min={new Date().toISOString().split('T')[0]}
+            min={localDay()}
             style={inputStyle}
             onFocus={onFocus}
             onBlur={onBlur}

@@ -187,4 +187,4 @@ async function generateResultsReport(requestId, { format = 'pdf' } = {}) {
   }
 }
 
-module.exports = { generateResultsReport, buildTables, fillBody, fillMarkers, formatResult };
+module.exports = { generateResultsReport, buildTables, fillBody, fillMarkers, formatResult, formatDate };

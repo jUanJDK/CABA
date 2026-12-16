@@ -542,4 +542,4 @@ async function generateRequestPdf(id, { format = 'pdf' } = {}) {
   }
 }
 
-module.exports = { generateRequestPdf, convertDocxToPdf };
+module.exports = { generateRequestPdf, convertDocxToPdf, dateForDocument };

@@ -2,6 +2,7 @@
 import React from 'react';
 import DatePicker from 'react-datepicker';
 import { Calendar } from 'lucide-react';
+import { parseDay } from '../../lib/dates';
 import "react-datepicker/dist/react-datepicker.css";
 
 const CustomDatePicker = ({ label, value, onChange, className = "", ...props }) => {
@@ -20,7 +21,7 @@ const CustomDatePicker = ({ label, value, onChange, className = "", ...props }) 
           <Calendar className="w-4 h-4" style={{ color: '#666666' }} />
         </div>
         <DatePicker
-          selected={value ? new Date(value) : null}
+          selected={parseDay(value)}
           onChange={(date) => onChange(date)}
           dateFormat="yyyy-MM-dd"
           placeholderText="Seleccionar fecha"

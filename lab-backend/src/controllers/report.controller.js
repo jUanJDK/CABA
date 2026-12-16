@@ -2,6 +2,8 @@ const { prisma } = require("../db/prisma");
 const { RELEASED_SAMPLE_STATUSES, RELEASED_REQUEST_STATUSES } = require('../services/sampleVisibility');
 const { addDecimals, compareDecimals } = require('../services/reactivoUnits');
 
+const { ecuadorDay } = require('../services/ecuadorDay');
+
 async function getProduccion(req, res, next) {
   try {
     const { desde, hasta } = req.query;
@@ -23,7 +25,7 @@ async function getProduccion(req, res, next) {
     // Agrupar por día
     const porDia = {};
     muestras.forEach((m) => {
-      const dia = m.createdAt.toISOString().split("T")[0];
+      const dia = ecuadorDay(m.createdAt);
       porDia[dia] = (porDia[dia] || 0) + 1;
     });
 

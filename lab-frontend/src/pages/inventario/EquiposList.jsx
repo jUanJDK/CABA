@@ -24,10 +24,11 @@ import {
 import NuevoEquipoModal from "../../components/inventario/NuevoEquipoModal";
 import EditEquipoModal from "../../components/inventario/EditEquipoModal";
 import RegistrarCalibracionModal from "../../components/inventario/RegistrarCalibracionModal";
+import { parseDay } from "../../lib/dates";
 
 const formatDate = (date) => {
   if (!date) return "N/A";
-  return new Date(date).toLocaleDateString("es-EC", {
+  return parseDay(date).toLocaleDateString("es-EC", {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
