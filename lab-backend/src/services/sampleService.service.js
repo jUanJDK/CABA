@@ -1,6 +1,8 @@
 const { prisma } = require("../db/prisma");
 const { recalcSampleStatusInTransaction } = require('./sampleStatus.recalc');
 const { assertReleased, isReleased } = require('./sampleVisibility');
+const { Prisma } = require('@prisma/client');
+const { parseReadings, cleanUnit } = require('./readings');
 
 function requestError(message, statusCode = 400) {
   const error = new Error(message);
@@ -29,6 +31,13 @@ async function lockMutableSample(tx, sampleId) {
     throw requestError('La muestra está terminada; sus análisis ya no se pueden modificar.', 409);
   }
   return rows[0];
+}
+
+async function currentMethod(tx, sampleServiceId) {
+  const found = await tx.sampleService.findUnique({
+    where: { id: sampleServiceId }, select: { service: { select: { method: true } } },
+  });
+  return found?.service?.method?.trim() || null;
 }
 
 async function assignServicesToSample(sampleId, serviceIds) {
@@ -81,7 +90,7 @@ async function listSampleServices(sampleId, assignedToId = null) {
     where: { sampleId: numericId, ...(assignedToId ? { assignedToId } : {}) },
     include: {
       service: assignedToId
-        ? { select: { id: true, code: true, area: true, name: true } }
+        ? { select: { id: true, code: true, area: true, name: true, method: true } }
         : true,
       result: {
         include: { archivos: true },
@@ -102,7 +111,10 @@ async function updateSampleServiceStatus(id, status, changedByUserId) {
     const data = { status };
     if (status === "RUNNING" && !existing.startedAt) data.startedAt = new Date();
     if (status === "PENDING" || status === "RUNNING") data.finishedAt = null;
-    if (status === "DONE") data.finishedAt = new Date();
+    if (status === "DONE") {
+      data.finishedAt = new Date();
+      data.method = await currentMethod(tx, id);
+    }
 
     const updated = await tx.sampleService.update({
       where: { id },
@@ -147,6 +159,24 @@ async function upsertResult(sampleServiceId, payload, userId, files = []) {
       recordedBy: userId,
     };
 
+    // Con lecturas, el primer valor se copia a los campos de siempre.
+    data.readings = Prisma.DbNull;
+    if (payload.readings) {
+      const readings = parseReadings(payload.readings);
+      if ([...readings.dry.slice(1), ...readings.wet.slice(1)].some(Boolean)) {
+        const own = await tx.sampleService.findUnique({ where: { id: sampleServiceId }, select: { serviceId: true } });
+        const repeated = await tx.sampleService.count({ where: { sampleId: ss.sampleId, serviceId: own.serviceId } });
+        if (repeated > 1) {
+          throw requestError('Este análisis ya está repetido en la muestra: registra una sola lectura en cada repetición.', 400);
+        }
+      }
+      const first = readings.dry.find(Boolean);
+      Object.assign(data, {
+        readings, resultNumber: first.n, resultText: first.t,
+        unit: cleanUnit(payload.unit) || null, resultNumber2: null, unit2: null,
+      });
+    }
+
     const result = await tx.result.upsert({
       where: { sampleServiceId },
       create: { sampleServiceId, ...data },
@@ -165,7 +195,7 @@ async function upsertResult(sampleServiceId, payload, userId, files = []) {
 
     await tx.sampleService.update({
       where: { id: sampleServiceId },
-      data: { status: 'DONE', finishedAt: new Date() },
+      data: { status: 'DONE', finishedAt: new Date(), method: await currentMethod(tx, sampleServiceId) },
     });
     await recalcSampleStatusInTransaction(tx, ss.sampleId, userId);
 

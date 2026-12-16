@@ -5,16 +5,19 @@ import Button from "../ui/Button";
 import Input from "../ui/Input";
 import Swal from "sweetalert2";
 
-export default function ResultFormModal({ isOpen, onClose, analysis, onSave, askReactives = false }) {
+export default function ResultFormModal({ isOpen, onClose, analysis, onSave, askReactives = false, canAddReadings = true }) {
   const [formData, setFormData] = useState({
-    resultText: "",
-    resultNumber: "",
     unit: "",
-    resultNumber2: "",
-    unit2: "",
     isFinal: true,
     observaciones: "",
   });
+  const emptyReading = { n: "", t: "", wetN: "", wetT: "" };
+  const [readings, setReadings] = useState([emptyReading]);
+  const changeReading = (index, key, value) => {
+    setReadings((prev) => prev.map((r, i) => (i === index ? { ...r, [key]: value } : r)));
+    setErrors((prev) => ({ ...prev, result: "", submit: "" }));
+  };
+  const filled = (r) => r.n.trim() || r.t.trim();
 
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState({});
@@ -41,18 +44,12 @@ export default function ResultFormModal({ isOpen, onClose, analysis, onSave, ask
   const validate = () => {
     const newErrors = {};
 
-    if (!formData.resultText && !formData.resultNumber) {
-      newErrors.result =
-        "Debes ingresar al menos un resultado (texto o numérico)";
-    }
-
-    if (formData.resultNumber2) {
-      const unit2 = formData.unit2.trim().toLowerCase();
-      if (!formData.resultNumber) {
-        newErrors.result = "Para el segundo resultado primero ingresa el primero";
-      } else if (!unit2 || unit2 === formData.unit.trim().toLowerCase()) {
-        newErrors.result = "El segundo resultado necesita una unidad distinta a la del primero";
-      }
+    const invalid = readings.flatMap((r) => [r.n, r.wetN])
+      .find((value) => value.trim() && !/^-?\d+([.,]\d+)?$/.test(value.trim()));
+    if (invalid) {
+      newErrors.result = `«${invalid}» no es un número. Escríbelo en la casilla de texto.`;
+    } else if (!readings.some(filled)) {
+      newErrors.result = "Ingresa al menos una lectura en base seca (número o texto)";
     }
 
     if (needsAnswer && !usedReactives) {
@@ -71,14 +68,27 @@ export default function ResultFormModal({ isOpen, onClose, analysis, onSave, ask
       return;
     }
 
+    if (!analysis?.service?.method) {
+      const answer = await Swal.fire({
+        icon: 'warning',
+        title: 'Sin método de ensayo',
+        text: 'Este análisis no tiene método de ensayo escrito y el informe saldrá sin esa línea. Pide al administrador que lo agregue en Servicios.',
+        showCancelButton: true,
+        confirmButtonText: 'Terminar sin método',
+        cancelButtonText: 'Volver',
+        confirmButtonColor: '#009933',
+      });
+      if (!answer.isConfirmed) return;
+    }
+
     setLoading(true);
     try {
       const data = new FormData();
-      data.append('resultText', formData.resultText || '');
-      data.append('resultNumber', formData.resultNumber || '');
+      data.append('readings', JSON.stringify({
+        dry: readings.map((r) => ({ n: r.n, t: r.t })),
+        wet: readings.map((r) => ({ n: r.wetN, t: r.wetT })),
+      }));
       data.append('unit', formData.unit || '');
-      data.append('resultNumber2', formData.resultNumber2 || '');
-      data.append('unit2', formData.unit2 || '');
       data.append('isFinal', formData.isFinal);
       data.append('observaciones', formData.observaciones || '');
 
@@ -99,13 +109,12 @@ export default function ResultFormModal({ isOpen, onClose, analysis, onSave, ask
       });
 
       onClose();
-      //eslint-disable-next-line
     } catch (error) {
       // Error guardando resultado
       await Swal.fire({
         icon: 'error',
         title: 'Error al guardar resultado',
-        text: 'No se pudo guardar el resultado. Inténtalo nuevamente.',
+        text: error.response?.data?.message || 'No se pudo guardar el resultado. Inténtalo nuevamente.',
         confirmButtonColor: '#dc3545'
       });
     } finally {
@@ -177,105 +186,52 @@ export default function ResultFormModal({ isOpen, onClose, analysis, onSave, ask
           </div>
         )}
 
-        {/* Resultado texto */}
-        <div>
-          <label
-            className="block text-sm font-medium mb-1"
-            style={{ color: "#666666", fontFamily: "'Montserrat', sans-serif" }}
-          >
-            Resultado (texto)
-          </label>
-          <textarea
-            name="resultText"
-            value={formData.resultText}
-            onChange={handleChange}
-            rows="2"
-            className="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-offset-0 transition-shadow resize-none"
-            style={{
-              borderColor: "#E5E5E5",
-              color: "#333333",
-              fontFamily: "'Montserrat', sans-serif",
-            }}
-            onFocus={(e) => {
-              e.currentTarget.style.borderColor = "#009933";
-              e.currentTarget.style.boxShadow = "0 0 0 2px #00993320";
-            }}
-            onBlur={(e) => {
-              e.currentTarget.style.borderColor = "#E5E5E5";
-              e.currentTarget.style.boxShadow = "none";
-            }}
-            placeholder="Ej: Positivo, Negativo, Detectado, etc."
-          />
-        </div>
+        {/* Unidad única para todas las casillas */}
+        <Input
+          label="Unidad"
+          name="unit"
+          value={formData.unit}
+          onChange={handleChange}
+          placeholder="Ej: %, mg/L, UFC/g"
+        />
 
-        {/* Resultado numérico y unidad */}
-        <div className="grid grid-cols-2 gap-4">
-          <Input
-            label="Resultado (numérico)"
-            type="number"
-            name="resultNumber"
-            value={formData.resultNumber}
-            onChange={handleChange}
-            placeholder="Ej: 12.5"
-            step="any"
-          />
-
-          <Input
-            label="Unidad"
-            name="unit"
-            value={formData.unit}
-            onChange={handleChange}
-            placeholder="Ej: mg/L, %, etc."
-            list="unidades-resultado"
-          />
-        </div>
-
-        {/* Segundo resultado del mismo análisis; sale en otra tabla del informe */}
-        <div className="grid grid-cols-2 gap-4">
-          <Input
-            label="Segundo resultado (opcional)"
-            type="number"
-            name="resultNumber2"
-            value={formData.resultNumber2}
-            onChange={handleChange}
-            step="any"
-          />
-
-          <Input
-            label="Unidad del segundo"
-            name="unit2"
-            value={formData.unit2}
-            onChange={handleChange}
-            placeholder="Ej: % base húmeda"
-            list="unidades-resultado"
-          />
-        </div>
-        <datalist id="unidades-resultado">
-          <option value="% base seca" />
-          <option value="% base húmeda" />
-        </datalist>
+        {/* Lecturas 1 a 3: base seca y, si aplica, base húmeda */}
+        {readings.map((reading, index) => (
+          <fieldset key={index} className="rounded-xl p-4 space-y-3" style={{ border: "1px solid #E5E5E5" }}>
+            <legend className="px-1 text-sm font-medium" style={{ color: "#333333" }}>Lectura {index + 1}</legend>
+            {[["n", "t", "Base seca"], ["wetN", "wetT", "Base húmeda (opcional)"]].map(([number, text, label]) => (
+              <div key={number}>
+                <p className="text-xs mb-1" style={{ color: "#666666" }}>{label}</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <Input
+                    aria-label={`Lectura ${index + 1}, ${label}, número`}
+                    inputMode="decimal"
+                    value={reading[number]}
+                    onChange={(e) => changeReading(index, number, e.target.value)}
+                    placeholder="Número"
+                  />
+                  <Input
+                    aria-label={`Lectura ${index + 1}, ${label}, texto`}
+                    value={reading[text]}
+                    onChange={(e) => changeReading(index, text, e.target.value)}
+                    maxLength={100}
+                    placeholder="Texto: Negativo, < 0,01"
+                  />
+                </div>
+              </div>
+            ))}
+          </fieldset>
+        ))}
+        {canAddReadings && readings.length < 3 && (
+          <button type="button" className="text-sm font-medium" style={{ color: "#009933" }}
+            onClick={() => setReadings((prev) => [...prev, emptyReading])}>
+            + Añadir lectura
+          </button>
+        )}
 
         {/* Error de resultado */}
         {errors.result && (
-          <div
-            className="flex items-center gap-2 text-sm"
-            style={{ color: "#DC2626" }}
-          >
-            <svg
-              className="w-4 h-4"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-              />
-            </svg>
-            <span>{errors.result}</span>
-          </div>
+          <p className="text-sm" role="alert" style={{ color: "#DC2626" }}>{errors.result}</p>
         )}
 
         {/* Checkbox resultado final */}

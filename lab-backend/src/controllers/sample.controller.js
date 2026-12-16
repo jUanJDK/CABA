@@ -145,7 +145,8 @@ async function emitReport(req, res, next) {
           id: true,
           status: true,
           noReactivesUsed: true,
-          service: { select: { code: true, name: true } },
+          method: true,
+          service: { select: { code: true, name: true, method: true } },
           movimientosReactivos: {
             where: { tipo: 'CONSUMO' },
             select: { id: true },
@@ -172,6 +173,13 @@ async function emitReport(req, res, next) {
         const e = new Error(`No se puede emitir el informe. ${blocked.join(' ')}`);
         e.statusCode = 400;
         throw e;
+      }
+
+      // Los que se terminaron sin método toman el que tenga el servicio al emitir.
+      for (const analysis of analyses) {
+        if (!analysis.method && analysis.service.method) {
+          await tx.sampleService.update({ where: { id: analysis.id }, data: { method: analysis.service.method } });
+        }
       }
 
       const updated = await tx.sample.update({
@@ -228,7 +236,7 @@ async function getMyAnalyses(req, res, next) {
     const analyses = await prisma.sampleService.findMany({
       where: { assignedToId: userId, sample: { status: { in: RELEASED_SAMPLE_STATUSES } } },
       include: {
-        service: { select: { id: true, code: true, area: true, name: true } },
+        service: { select: { id: true, code: true, area: true, name: true, method: true } },
         result: { include: { archivos: true } },
         sample: {
           select: {

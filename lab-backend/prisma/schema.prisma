@@ -338,6 +338,8 @@ model SampleService {
   service   Service @relation(fields: [serviceId], references: [id])
 
   repeticion Int @default(1)
+  // Copia del método del servicio: el informe no cambia si después se edita el servicio.
+  method     String?
 
   status SampleServiceStatus @default(PENDING)
   noReactivesUsed Boolean @default(false)
@@ -371,6 +373,8 @@ model Result {
   unit          String?
   resultNumber2 Decimal?
   unit2         String?
+  // Lecturas 1 a 3: { dry: [{n,t}|null], wet: [...] }. Vacío en los resultados antiguos.
+  readings      Json?
   isFinal       Boolean  @default(false)
   observaciones String?
 
