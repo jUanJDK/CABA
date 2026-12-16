@@ -78,6 +78,14 @@ function requestFieldsFromClient(client) {
   };
 }
 
+// Si la solicitud tiene su copia, un campo vacío se queda vacío. Solo las solicitudes
+// antiguas sin copia leen la ficha del cliente.
+function requesterData(request) {
+  const own = request.solicitanteNombre != null;
+  const source = own ? request : requestFieldsFromClient(request.client);
+  return Object.fromEntries(Object.keys(requestFieldsFromClient({})).map((key) => [key, source[key] ?? null]));
+}
+
 // Todo lo que el cliente escribió en el formulario pasa a la solicitud. Se usa lo que
 // escribió en ese envío aunque su ficha de cliente tenga datos anteriores.
 function requestFieldsFromSubmission(s) {
@@ -109,6 +117,7 @@ function requestFieldsFromSubmission(s) {
 
 module.exports = {
   requestFieldsFromClient,
+  requesterData,
   requestFieldsFromSubmission,
   releaseWaitingRequest,
   ruleError,

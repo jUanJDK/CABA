@@ -1,4 +1,5 @@
 const fs = require('fs');
+const { requesterData } = require('./flowLinks');
 const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
@@ -509,12 +510,7 @@ async function generateRequestPdf(id, { format = 'pdf' } = {}) {
   }
   const documentRequest = {
     ...request,
-    solicitanteNombre: request.solicitanteNombre ?? request.client.name,
-    solicitanteCedula: request.solicitanteCedula ?? request.client.cedula,
-    solicitanteDireccion: request.solicitanteDireccion ?? request.client.address,
-    solicitanteCiudad: request.solicitanteCiudad ?? request.client.city,
-    solicitanteTelefono: request.solicitanteTelefono ?? request.client.phone,
-    solicitanteCorreo: request.solicitanteCorreo ?? request.client.email,
+    ...requesterData(request),
     numeroMuestras: request.numeroMuestras ?? request.samples.length,
   };
   const documentFile = zip.file('word/document.xml');

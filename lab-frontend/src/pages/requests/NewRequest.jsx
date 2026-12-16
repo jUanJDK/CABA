@@ -7,6 +7,7 @@ import { requestService } from '../../services/requestService';
 import { serviceService } from '../../services/serviceService';
 import { userService } from '../../services/userService';
 import { externalRequestService } from '../../services/externalRequestService';
+import { quoteService } from '../../services/quoteService';
 import { filterAnalysisCatalog } from '../../lib/analysisSearch';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
@@ -72,6 +73,44 @@ const initialForm = () => ({
   fechaRecepcion: today(),
 });
 
+// Datos de la ficha que se copian a la solicitud y se pueden corregir solo para este pedido.
+const CONTACT_FIELDS = [
+  ['solicitanteDireccion', 'Dirección', 'address'],
+  ['solicitanteCiudad', 'Ciudad', 'city'],
+  ['solicitanteTelefono', 'Teléfono', 'phone'],
+  ['solicitanteCorreo', 'Correo', 'email'],
+];
+
+function SourceNote({ value, source, sourceName }) {
+  const [text, color] = String(value ?? '') === ''
+    ? [source ? `Vaciado (ficha: ${source})` : 'Falta llenar', source ? '#92400E' : '#6B7280']
+    : !source ? ['Escrito ahora', '#1D4ED8']
+      : value === source ? [`De ${sourceName}`, '#15803D'] : [`Corregido (ficha: ${source})`, '#92400E'];
+  return <p className="mt-1 text-xs" style={{ color }}>● {text}</p>;
+}
+
+// Análisis de una muestra limitados a lo cotizado; admite repeticiones.
+function QuotedAnalyses({ items, selectedIds, used, onAdd, onRemove }) {
+  return (
+    <ul className="divide-y rounded-lg border">
+      {items.map((item) => {
+        const mine = selectedIds.filter((id) => id === item.serviceId).length;
+        const left = item.quantity - (used[item.serviceId] || 0);
+        return (
+          <li key={item.serviceId} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+            <span>{item.serviceName}<span className="block text-xs text-gray-500">{left} de {item.quantity} sin asignar</span></span>
+            <span className="flex items-center gap-2">
+              <button type="button" className="h-8 w-8 rounded-lg border disabled:opacity-40" disabled={mine === 0} onClick={() => onRemove(item.serviceId)} aria-label={`Quitar ${item.serviceName}`}>−</button>
+              <b>{mine}</b>
+              <button type="button" className="h-8 w-8 rounded-lg border disabled:opacity-40" disabled={left <= 0} onClick={() => onAdd(item.serviceId)} aria-label={`Agregar ${item.serviceName}`}>+</button>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function Section({ title, children }) {
   return (
     <section className="bg-white rounded-2xl border p-5 sm:p-7 shadow-sm space-y-5" style={{ borderColor: '#E5E5E5' }}>
@@ -113,8 +152,11 @@ export default function NewRequest() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const submissionId = searchParams.get('submission');
+  // Recepción de una cotización hecha sin formulario: no se llena nada que no exista.
+  const quoteId = searchParams.get('quote');
+  const [quote, setQuote] = useState(null);
   const [submissionNotice, setSubmissionNotice] = useState(null);
-  const [form, setForm] = useState(initialForm);
+  const [form, setForm] = useState(() => ({ ...initialForm(), ...(quoteId ? { fechaRecepcion: '' } : {}) }));
   const [samples, setSamples] = useState([blankSample()]);
   const [clients, setClients] = useState([]);
   const [services, setServices] = useState([]);
@@ -129,9 +171,23 @@ export default function NewRequest() {
     Promise.all([
       clientService.getAll(), serviceService.getActive(), userService.getAll(),
       submissionId ? externalRequestService.getById(submissionId) : null,
+      quoteId ? quoteService.getById(quoteId) : null,
     ])
-      .then(([clientResult, serviceResult, userResult, submissionResult]) => {
+      .then(([clientResult, serviceResult, userResult, submissionResult, quoteResult]) => {
         if (!active) return;
+        if (quoteResult) {
+          const data = quoteResult.data;
+          if (data.status !== 'APPROVED' || data.externalSubmission) {
+            setCatalogError('Esta cotización no se puede recibir desde aquí. Vuelve a la cotización.');
+          } else {
+            setQuote(data);
+            setForm((previous) => ({
+              ...previous,
+              clientId: data.clientId,
+              ...Object.fromEntries(CONTACT_FIELDS.map(([name, , field]) => [name, clientResult.data.find((client) => client.id === data.clientId)?.[field] || ''])),
+            }));
+          }
+        }
         if (submissionResult) {
           const data = submissionResult.data;
           const activeIds = new Set(serviceResult.data.map((service) => service.id));
@@ -149,7 +205,7 @@ export default function NewRequest() {
             serviceIds: sample.analyses.map(({ service }) => service.id).filter((id) => activeIds.has(id)),
           })));
         }
-        setClients(clientResult.data.filter((client) => client.isActive));
+        setClients(clientResult.data.filter((client) => client.isActive || client.id === quoteResult?.data.clientId));
         setServices(serviceResult.data);
         setUsers(userResult.data || []);
       })
@@ -158,9 +214,24 @@ export default function NewRequest() {
       })
       .finally(() => { if (active) setLoadingCatalogs(false); });
     return () => { active = false; };
-  }, [submissionId]);
+  }, [submissionId, quoteId]);
 
   const selectedClient = clients.find((client) => client.id === form.clientId);
+
+  const used = {};
+  samples.forEach((sample) => sample.serviceIds.forEach((id) => { used[id] = (used[id] || 0) + 1; }));
+  const unassigned = quote ? quote.items.reduce((total, item) => total + item.quantity - (used[item.serviceId] || 0), 0) : 0;
+
+  // En la recepción de una cotización cada campo muestra de dónde salió.
+  const withNote = (name, field, source) => (quoteId
+    ? <div>{field}<SourceNote value={form[name]} source={source} sourceName="la ficha del cliente" /></div>
+    : field);
+  const editSampleAnalyses = (sampleKey, change) => {
+    setSamples((previous) => previous.map((sample) => (
+      sample.key === sampleKey ? { ...sample, serviceIds: change(sample.serviceIds) } : sample
+    )));
+    setFormError('');
+  };
 
   const changeField = (event) => {
     const { name, value } = event.target;
@@ -205,8 +276,33 @@ export default function NewRequest() {
       return;
     }
 
+    if (quoteId && unassigned !== 0) {
+      setFormError(`Faltan ${unassigned} análisis cotizados por asignar a una muestra.`);
+      return;
+    }
+
     setSaving(true);
     setFormError('');
+    if (quoteId) {
+      const reception = Object.fromEntries(Object.entries(form).filter(([name]) => name !== 'modo' && name !== 'clientId'));
+      try {
+        const response = await quoteService.convert(
+          quoteId,
+          samples.map(({ sampleName, lote, fechaElaboracion, cantidadRecibida, objetivoAnalisis, serviceIds }) => (
+            { sampleName: sampleName.trim(), lote, fechaElaboracion, cantidadRecibida, objetivoAnalisis, serviceIds }
+          )),
+          { ...reception, aceptada: form.aceptada === 'true', fechaToma: form.fechaToma || null },
+        );
+        await Swal.fire({ icon: 'success', title: 'Recepción registrada', text: 'La cotización se convirtió en solicitud.', confirmButtonColor: '#009933' });
+        navigate(`/requests/${response.data.requestId}`);
+      } catch (error) {
+        setFormError(error.response?.data?.issues?.map((issue) => `${issue.field}: ${issue.message}`).join('. ')
+          || error.response?.data?.message || 'No se pudo guardar la recepción.');
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
     const payload = {
       ...form,
       ...(submissionId ? { externalSubmissionId: submissionId } : {}),
@@ -244,22 +340,22 @@ export default function NewRequest() {
   return (
     <div className="max-w-5xl mx-auto space-y-6 pb-10">
       <div>
-        <Link to="/requests" className="inline-flex items-center mb-4 text-sm" style={{ color: '#666666' }}>
-          <ArrowLeft className="w-4 h-4 mr-1" /> Volver a solicitudes
+        <Link to={quoteId ? `/quotes/${quoteId}` : '/requests'} className="inline-flex items-center mb-4 text-sm" style={{ color: '#666666' }}>
+          <ArrowLeft className="w-4 h-4 mr-1" /> {quoteId ? 'Volver a la cotización' : 'Volver a solicitudes'}
         </Link>
         <div className="flex items-center gap-4">
           <div className="w-12 h-12 rounded-xl flex items-center justify-center" style={{ backgroundColor: '#E8F5E9' }}>
             <ClipboardList className="w-6 h-6" style={{ color: '#009933' }} />
           </div>
           <div>
-            <h1 className="text-2xl font-bold" style={{ color: '#009933', fontFamily: "'Trajan Pro Bold', serif" }}>Nueva solicitud de análisis</h1>
-            <p className="text-sm mt-1" style={{ color: '#666666' }}>Registra una recepción de muestras para un cliente existente.</p>
+            <h1 className="text-2xl font-bold" style={{ color: '#009933', fontFamily: "'Trajan Pro Bold', serif" }}>{quoteId ? 'Recepción de muestra' : 'Nueva solicitud de análisis'}</h1>
+            <p className="text-sm mt-1" style={{ color: '#666666' }}>{quoteId ? `Cotización ${quote?.quoteNumber ?? ''}. Completa lo que falta antes de convertirla en solicitud.` : 'Registra una recepción de muestras para un cliente existente.'}</p>
           </div>
         </div>
       </div>
 
       {catalogError && <div role="alert" className="rounded-xl bg-red-50 border border-red-200 p-4 text-sm text-red-700">{catalogError}</div>}
-      {clients.length === 0 && !catalogError && (
+      {!quoteId && clients.length === 0 && !catalogError && (
         <div className="rounded-xl border p-4 text-sm" style={{ borderColor: '#E5E5E5', color: '#666666' }}>
           Primero registra un cliente. <Link to="/clients/new" className="font-medium underline" style={{ color: '#009933' }}>Ir a Nuevo Cliente</Link>
         </div>
@@ -274,7 +370,7 @@ export default function NewRequest() {
       )}
 
       <form onSubmit={handleSubmit} className="space-y-5">
-        <Section title="Tipo de registro">
+        {!quoteId && <Section title="Tipo de registro">
           <div className="grid sm:grid-cols-2 gap-3">
             {[
               ['PENDIENTE', 'Pendiente de cotización', 'Queda en espera y no entra a Producción.'],
@@ -286,14 +382,24 @@ export default function NewRequest() {
               </label>
             ))}
           </div>
-        </Section>
+        </Section>}
 
         <Section title="1. Datos del cliente">
+          {quoteId ? selectedClient && (
+            <div className="space-y-4">
+              <p className="rounded-xl p-4 text-sm" style={{ backgroundColor: '#F9F9F9', color: '#555555' }}><strong>Solicitante:</strong> {selectedClient.name} · <strong>Cédula / RUC:</strong> {selectedClient.cedula || '—'}</p>
+              <div className="grid sm:grid-cols-2 gap-4">
+                {CONTACT_FIELDS.map(([name, label, field]) => <div key={name}>{withNote(name, <Input label={label} name={name} value={form[name] ?? ''} onChange={changeField} maxLength={500} />, selectedClient[field])}</div>)}
+              </div>
+              <p className="text-xs text-gray-500">Corregir aquí cambia solo esta solicitud, no la ficha del cliente.</p>
+            </div>
+          ) : (
           <Select label="Cliente registrado *" name="clientId" value={form.clientId} onChange={changeField} required disabled={Boolean(submissionId)}>
             <option value="">Selecciona un cliente</option>
             {clients.map((client) => <option key={client.id} value={client.id}>{client.name}{client.cedula ? ` — ${client.cedula}` : ''}</option>)}
           </Select>
-          {selectedClient && (
+          )}
+          {!quoteId && selectedClient && (
             <div className="grid sm:grid-cols-2 gap-3 rounded-xl p-4 text-sm" style={{ backgroundColor: '#F9F9F9', color: '#555555' }}>
               <p><strong>Solicitante:</strong> {selectedClient.name}</p>
               <p><strong>Cédula / RUC:</strong> {selectedClient.cedula || '—'}</p>
@@ -305,27 +411,27 @@ export default function NewRequest() {
             </div>
           )}
           <div className="grid sm:grid-cols-2 gap-4">
-            <Input label="Provincia del solicitante *" name="solicitanteProvincia" value={form.solicitanteProvincia} onChange={changeField} required maxLength={200} />
-            <Input label="Cantón del solicitante *" name="solicitanteCanton" value={form.solicitanteCanton} onChange={changeField} required maxLength={200} />
-            <Input label="Tema de investigación" name="temaInvestigacion" value={form.temaInvestigacion} onChange={changeField} maxLength={2000} />
-            <Input label="Tutor" name="tutor" value={form.tutor} onChange={changeField} maxLength={500} />
+            {withNote('solicitanteProvincia', <Input label="Provincia del solicitante *" name="solicitanteProvincia" value={form.solicitanteProvincia} onChange={changeField} required maxLength={200} />)}
+            {withNote('solicitanteCanton', <Input label="Cantón del solicitante *" name="solicitanteCanton" value={form.solicitanteCanton} onChange={changeField} required maxLength={200} />)}
+            {withNote('temaInvestigacion', <Input label="Tema de investigación" name="temaInvestigacion" value={form.temaInvestigacion} onChange={changeField} maxLength={2000} />)}
+            {withNote('tutor', <Input label="Tutor" name="tutor" value={form.tutor} onChange={changeField} maxLength={500} />)}
           </div>
         </Section>
 
         <Section title="2. Datos compartidos de las muestras">
           <p className="text-sm" style={{ color: '#666666' }}>Estos datos aplican a todas las muestras de esta solicitud. Si cambian la conservación o la procedencia, crea otra solicitud.</p>
           <div className="grid sm:grid-cols-2 gap-4">
-            <Select label="Conservación *" name="conservacion" value={form.conservacion} onChange={changeField} required>
+            {withNote('conservacion', <Select label="Conservación *" name="conservacion" value={form.conservacion} onChange={changeField} required>
               <option value="">Selecciona</option><option value="AMBIENTE">Ambiente</option><option value="REFRIGERADA">Refrigerada</option><option value="CONGELADA">Congelada</option>
-            </Select>
-            <Input label="Tipo de muestra *" name="tipoMuestra" value={form.tipoMuestra} onChange={changeField} required maxLength={300} />
-            <Input label="Provincia de procedencia *" name="procedenciaProvincia" value={form.procedenciaProvincia} onChange={changeField} required maxLength={200} />
-            <Input label="Cantón de procedencia *" name="procedenciaCanton" value={form.procedenciaCanton} onChange={changeField} required maxLength={200} />
-            <Input label="Parroquia de procedencia" name="procedenciaParroquia" value={form.procedenciaParroquia} onChange={changeField} maxLength={200} />
-            <Input label="Responsable de toma" name="responsableToma" value={form.responsableToma} onChange={changeField} maxLength={300} />
-            <Input label="Fecha de toma" type="date" name="fechaToma" value={form.fechaToma} onChange={changeField} />
-            <Input label="Envase" name="envase" value={form.envase} onChange={changeField} maxLength={300} />
-            <Input label="Cantidad por envase" name="cantidadPorEnvase" value={form.cantidadPorEnvase} onChange={changeField} maxLength={200} />
+            </Select>)}
+            {withNote('tipoMuestra', <Input label="Tipo de muestra *" name="tipoMuestra" value={form.tipoMuestra} onChange={changeField} required maxLength={300} />)}
+            {withNote('procedenciaProvincia', <Input label="Provincia de procedencia *" name="procedenciaProvincia" value={form.procedenciaProvincia} onChange={changeField} required maxLength={200} />)}
+            {withNote('procedenciaCanton', <Input label="Cantón de procedencia *" name="procedenciaCanton" value={form.procedenciaCanton} onChange={changeField} required maxLength={200} />)}
+            {withNote('procedenciaParroquia', <Input label="Parroquia de procedencia" name="procedenciaParroquia" value={form.procedenciaParroquia} onChange={changeField} maxLength={200} />)}
+            {withNote('responsableToma', <Input label="Responsable de toma" name="responsableToma" value={form.responsableToma} onChange={changeField} maxLength={300} />)}
+            {withNote('fechaToma', <Input label="Fecha de toma" type="date" name="fechaToma" value={form.fechaToma} onChange={changeField} />)}
+            {withNote('envase', <Input label="Envase" name="envase" value={form.envase} onChange={changeField} maxLength={300} />)}
+            {withNote('cantidadPorEnvase', <Input label="Cantidad por envase" name="cantidadPorEnvase" value={form.cantidadPorEnvase} onChange={changeField} maxLength={200} />)}
           </div>
         </Section>
 
@@ -344,9 +450,18 @@ export default function NewRequest() {
                   <Input label="Lote" value={sample.lote} onChange={(event) => changeSample(sample.key, 'lote', event.target.value)} maxLength={300} />
                   <Input label="Fecha de elaboración" type="date" value={sample.fechaElaboracion} onChange={(event) => changeSample(sample.key, 'fechaElaboracion', event.target.value)} />
                 </div>
+                {quoteId && (
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <Input label="Cantidad recibida" value={sample.cantidadRecibida ?? ''} onChange={(event) => changeSample(sample.key, 'cantidadRecibida', event.target.value)} maxLength={300} />
+                    <Input label="Objetivo del análisis" value={sample.objetivoAnalisis ?? ''} onChange={(event) => changeSample(sample.key, 'objetivoAnalisis', event.target.value)} maxLength={2000} />
+                  </div>
+                )}
                 <fieldset>
-                  <legend className="text-sm font-medium mb-2" style={{ color: '#555555' }}>Análisis solicitados * (selecciona uno o más)</legend>
-                  {services.length === 0 ? <p className="text-sm text-amber-700">No hay análisis activos registrados en el catálogo.</p> : (
+                  <legend className="text-sm font-medium mb-2" style={{ color: '#555555' }}>{quoteId ? 'Análisis cotizados * (asigna cada uno a una muestra)' : 'Análisis solicitados * (selecciona uno o más)'}</legend>
+                  {quoteId ? (quote && <QuotedAnalyses items={quote.items} selectedIds={sample.serviceIds} used={used}
+                    onAdd={(serviceId) => editSampleAnalyses(sample.key, (ids) => [...ids, serviceId])}
+                    onRemove={(serviceId) => editSampleAnalyses(sample.key, (ids) => ids.filter((_, i) => i !== ids.lastIndexOf(serviceId)))} />)
+                  : services.length === 0 ? <p className="text-sm text-amber-700">No hay análisis activos registrados en el catálogo.</p> : (
                     <AnalysisPicker services={services} selectedIds={sample.serviceIds} onToggle={(serviceId) => toggleAnalysis(sample.key, serviceId)} />
                   )}
                 </fieldset>
@@ -366,26 +481,26 @@ export default function NewRequest() {
 
         <Section title="4. Recepción y aceptación">
           <div className="grid sm:grid-cols-2 gap-4">
-            <Input label="Observaciones" name="observaciones" value={form.observaciones} onChange={changeField} maxLength={5000} />
-            <Input label="Fecha de recepción *" type="date" name="fechaRecepcion" value={form.fechaRecepcion} onChange={changeField} required />
-            <Input label="Recibido por (nombre)" name="recibidoPorNombre" value={form.recibidoPorNombre} onChange={changeField} maxLength={300} />
-            <Input label="Entregado por (nombre)" name="entregadoPorNombre" value={form.entregadoPorNombre} onChange={changeField} maxLength={300} />
-            <Input label="Cédula de quien entrega" name="entregadoPorCedula" value={form.entregadoPorCedula} onChange={changeField} maxLength={30} />
-            <Select label="Receptado por (laboratorio) *" name="receptadoPorId" value={form.receptadoPorId} onChange={changeField} required>
+            {withNote('observaciones', <Input label="Observaciones" name="observaciones" value={form.observaciones} onChange={changeField} maxLength={5000} />)}
+            {withNote('fechaRecepcion', <Input label="Fecha de recepción *" type="date" name="fechaRecepcion" value={form.fechaRecepcion} onChange={changeField} required />)}
+            {withNote('recibidoPorNombre', <Input label="Recibido por (nombre)" name="recibidoPorNombre" value={form.recibidoPorNombre} onChange={changeField} maxLength={300} />)}
+            {withNote('entregadoPorNombre', <Input label="Entregado por (nombre)" name="entregadoPorNombre" value={form.entregadoPorNombre} onChange={changeField} maxLength={300} />)}
+            {withNote('entregadoPorCedula', <Input label="Cédula de quien entrega" name="entregadoPorCedula" value={form.entregadoPorCedula} onChange={changeField} maxLength={30} />)}
+            {withNote('receptadoPorId', <Select label="Receptado por (laboratorio) *" name="receptadoPorId" value={form.receptadoPorId} onChange={changeField} required>
               <option value="">Selecciona un usuario activo</option>
               {users.map((user) => <option key={user.id} value={user.id}>{user.fullName} · {user.role}</option>)}
-            </Select>
-            <Select label="Aceptación *" name="aceptada" value={form.aceptada} onChange={changeField} required>
+            </Select>)}
+            {withNote('aceptada', <Select label="Aceptación *" name="aceptada" value={form.aceptada} onChange={changeField} required>
               <option value="">Selecciona</option><option value="true">Sí</option><option value="false">No</option>
-            </Select>
+            </Select>)}
           </div>
           <p className="text-xs" style={{ color: '#666666' }}>El número de muestras se calcula automáticamente. Las firmas se dejan en blanco para firmar en papel.</p>
         </Section>
 
         <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
-          <Button type="button" variant="secondary" onClick={() => navigate('/requests')}>Cancelar</Button>
-          <Button type="submit" disabled={saving || clients.length === 0 || services.length === 0 || users.length === 0}>
-            <FlaskConical className="w-4 h-4 mr-2" /> {saving ? 'Guardando...' : 'Crear solicitud'}
+          <Button type="button" variant="secondary" onClick={() => navigate(quoteId ? `/quotes/${quoteId}` : '/requests')}>Cancelar</Button>
+          <Button type="submit" disabled={saving || (quoteId ? !quote : clients.length === 0 || services.length === 0) || users.length === 0}>
+            <FlaskConical className="w-4 h-4 mr-2" /> {saving ? 'Guardando...' : quoteId ? 'Registrar recepción' : 'Crear solicitud'}
           </Button>
         </div>
       </form>

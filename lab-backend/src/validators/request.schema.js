@@ -51,4 +51,19 @@ const createRequestSchema = z.object({
   ).min(1),
 });
 
-module.exports = { createRequestSchema, createDirectRequestSchema };
+// Recepción de la muestra al convertir una cotización hecha sin formulario público.
+const shared = createDirectRequestSchema.shape;
+const quoteReceptionSchema = z.object({
+  solicitanteDireccion: optionalText(),
+  solicitanteCiudad: optionalText(),
+  solicitanteTelefono: optionalText(),
+  solicitanteCorreo: optionalText(),
+  ...Object.fromEntries([
+    "solicitanteProvincia", "solicitanteCanton", "temaInvestigacion", "tutor", "conservacion",
+    "procedenciaProvincia", "procedenciaCanton", "procedenciaParroquia", "responsableToma", "fechaToma",
+    "tipoMuestra", "envase", "cantidadPorEnvase", "observaciones", "recibidoPorNombre",
+    "entregadoPorNombre", "entregadoPorCedula", "receptadoPorId", "aceptada", "fechaRecepcion",
+  ].map((key) => [key, shared[key]])),
+});
+
+module.exports = { createRequestSchema, createDirectRequestSchema, quoteReceptionSchema };

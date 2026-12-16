@@ -7,6 +7,7 @@ const {
   listQuotes,
 } = require("../services/quote.service");
 const { convertQuoteToRequest } = require("../services/quoteConvert.service");
+const { quoteReceptionSchema } = require("../validators/request.schema");
 const { updateQuote } = require('../services/quote.service');
 const { assertStatusChange } = require("../services/quoteStatus");
 const { lockRequest, releaseWaitingRequest } = require("../services/flowLinks");
@@ -49,10 +50,21 @@ async function getQuote(req, res, next) {
 async function convertQuote(req, res, next) {
   try {
     const { id } = req.params;
-    const { samples } = req.body;
+    const { samples, reception } = req.body;
     const userId = req.user?.sub || null;
 
-    const result = await convertQuoteToRequest(id, { samples }, userId);
+    let parsed = null;
+    if (reception !== undefined) {
+      parsed = quoteReceptionSchema.safeParse(reception);
+      if (!parsed.success) {
+        return res.status(400).json({
+          message: "Datos de recepción inválidos",
+          issues: parsed.error.issues.map((issue) => ({ field: issue.path.join("."), message: issue.message })),
+        });
+      }
+    }
+
+    const result = await convertQuoteToRequest(id, { samples, reception: parsed?.data }, userId);
     res.status(201).json(result);
   } catch (e) {
     next(e);

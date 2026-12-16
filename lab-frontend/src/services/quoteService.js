@@ -47,8 +47,8 @@ export const quoteService = {
     return await api.post('/quotes', data);
   },
 
-  convert: async (id, samplesData) => {
-    return await api.post(`/quotes/${id}/convert`, { samples: samplesData });
+  convert: async (id, samplesData, reception) => {
+    return await api.post(`/quotes/${id}/convert`, { samples: samplesData, reception });
   },
 
   updateStatus: async (id, status) => {

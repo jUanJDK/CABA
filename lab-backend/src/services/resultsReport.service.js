@@ -1,4 +1,5 @@
 const fs = require('fs');
+const { requesterData } = require('./flowLinks');
 const os = require('os');
 const path = require('path');
 const JSZip = require('jszip');
@@ -147,11 +148,11 @@ async function generateResultsReport(requestId, { format = 'pdf' } = {}) {
   // Si las muestras tienen datos distintos, el encabezado los lista todos.
   const distinct = (field) => [...new Set(samples.map((s) => s[field]).filter(Boolean))].join('; ');
   const values = {
-    cliente: request.solicitanteNombre ?? request.client.name,
+    cliente: requesterData(request).solicitanteNombre,
     fecha_recibido: formatDate(request.fechaRecepcion ?? receivedDates[0]),
     fecha_analisis: formatDate(startedDates[0]),
     fecha_reporte: formatDate(lastIssue?.changedAt ?? new Date()),
-    direccion: request.solicitanteDireccion ?? request.client.address ?? '',
+    direccion: requesterData(request).solicitanteDireccion ?? '',
     muestra: request.tipoMuestra ?? request.externalSubmission?.sampleType ?? distinct('sampleName'),
     cantidad: distinct('cantidadRecibida') || request.cantidadPorEnvase || '',
     objetivo: distinct('objetivoAnalisis') || request.temaInvestigacion || '',

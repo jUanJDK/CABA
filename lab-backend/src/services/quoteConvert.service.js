@@ -1,6 +1,6 @@
 const { prisma } = require("../db/prisma");
 const { assertConvertible } = require("./quoteStatus");
-const { requestFieldsFromSubmission, requestFieldsFromClient } = require("./flowLinks");
+const { requestFieldsFromSubmission, requestFieldsFromClient, ruleError } = require("./flowLinks");
 
 function nextRequestNumber() {
   // Simple por ahora. Si ya tienes correlativo real, reemplázalo.
@@ -28,7 +28,7 @@ async function generateSampleCode(tx) {
   return `${prefix}${String(nextNumber).padStart(4, "0")}`;
 }
 
-async function convertQuoteToRequest(quoteId, { samples }, userId) {
+async function convertQuoteToRequest(quoteId, { samples, reception }, userId) {
   const numericId =
     typeof quoteId === "string" ? parseInt(quoteId, 10) : quoteId;
   if (isNaN(numericId)) {
@@ -91,12 +91,31 @@ async function convertQuoteToRequest(quoteId, { samples }, userId) {
     const now = new Date();
     const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
 
+    // Sin formulario público no hay datos de recepción: los escribe ADMIN, no se suponen.
+    let received = null;
+    if (!submission) {
+      if (!reception) throw ruleError("Completa la recepción de la muestra antes de convertir la cotización.", 400);
+      if (samples.some((s) => !String(s.sampleName || "").trim())) {
+        throw ruleError("Cada muestra necesita una identificación.", 400);
+      }
+      const receiver = await tx.user.findFirst({ where: { id: reception.receptadoPorId, isActive: true }, select: { id: true } });
+      if (!receiver) throw ruleError("El usuario que recepta debe existir y estar activo", 400);
+      const day = (value) => (value ? new Date(`${value}T00:00:00.000Z`) : null);
+      const written = Object.fromEntries(Object.entries(reception).map(([key, value]) => [key, value === "" || value === undefined ? null : value]));
+      received = {
+        ...requestFieldsFromClient(quote.client),
+        ...written,
+        fechaToma: day(written.fechaToma),
+        fechaRecepcion: day(written.fechaRecepcion),
+      };
+    }
+
     // 2) Crear Request (Solicitud)
     const request = await tx.request.create({
       data: {
-        ...(submission ? requestFieldsFromSubmission(submission) : requestFieldsFromClient(quote.client)),
-        fechaRecepcion: today,
-        receptadoPorId: userId,
+        ...(submission
+          ? { ...requestFieldsFromSubmission(submission), fechaRecepcion: today, receptadoPorId: userId }
+          : received),
         numeroMuestras: samples.length,
         requestNumber: nextRequestNumber(),
         clientId: quote.clientId,

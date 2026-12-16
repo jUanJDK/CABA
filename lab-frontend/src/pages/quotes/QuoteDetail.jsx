@@ -446,7 +446,7 @@ export default function QuoteDetail() {
 
             {quote.status === "APPROVED" && (
               <Button
-                onClick={() => setShowConvertModal(true)}
+                onClick={() => (quote.externalSubmission ? setShowConvertModal(true) : navigate(`/requests/new?quote=${quote.id}`))}
                 className="shadow-sm"
                 style={{ backgroundColor: "#FFCC33", color: "#333333" }}
               >
