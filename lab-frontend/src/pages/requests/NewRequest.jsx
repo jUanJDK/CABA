@@ -13,6 +13,8 @@ import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import Select from '../../components/ui/Select';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
+import LocationFields from '../../components/common/LocationFields';
+import { todayInEcuador } from '../../lib/dates';
 
 const today = () => {
   const date = new Date();
@@ -76,7 +78,6 @@ const initialForm = () => ({
 // Datos de la ficha que se copian a la solicitud y se pueden corregir solo para este pedido.
 const CONTACT_FIELDS = [
   ['solicitanteDireccion', 'Dirección', 'address'],
-  ['solicitanteCiudad', 'Ciudad', 'city'],
   ['solicitanteTelefono', 'Teléfono', 'phone'],
   ['solicitanteCorreo', 'Correo', 'email'],
 ];
@@ -182,6 +183,8 @@ export default function NewRequest() {
   const [saving, setSaving] = useState(false);
   const [catalogError, setCatalogError] = useState('');
   const [formError, setFormError] = useState('');
+  const [sameLocation, setSameLocation] = useState(false);
+  const [selfDelivery, setSelfDelivery] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -201,7 +204,7 @@ export default function NewRequest() {
             const client = clientResult.data.find((item) => item.id === data.clientId);
             const contact = sent
               ? { solicitanteDireccion: sent.address, solicitanteCiudad: sent.city, solicitanteTelefono: sent.phone, solicitanteCorreo: sent.email }
-              : Object.fromEntries(CONTACT_FIELDS.map(([name, , field]) => [name, client?.[field]]));
+              : { ...Object.fromEntries(CONTACT_FIELDS.map(([name, , field]) => [name, client?.[field]])), solicitanteProvincia: client?.province, solicitanteCanton: client?.canton };
             const fromForm = sent ? formFromSubmission(sent) : {};
             delete fromForm.clientId;
             const prefilled = Object.fromEntries(Object.entries({ ...fromForm, ...contact }).map(([name, value]) => [name, value || '']));
@@ -263,7 +266,13 @@ export default function NewRequest() {
 
   const changeField = (event) => {
     const { name, value } = event.target;
-    setForm((previous) => ({ ...previous, [name]: value }));
+    // Al elegir cliente se traen la provincia y el cantón de su ficha.
+    const chosen = name === 'clientId' ? clients.find((client) => client.id === value) : null;
+    setForm((previous) => ({
+      ...previous,
+      [name]: value,
+      ...(name === 'clientId' ? { solicitanteProvincia: chosen?.province || '', solicitanteCanton: chosen?.canton || '' } : {}),
+    }));
     setFormError('');
   };
 
@@ -293,6 +302,12 @@ export default function NewRequest() {
     setSamples((previous) => previous.length > 1 ? previous.filter((sample) => sample.key !== sampleKey) : previous);
   };
 
+  // Casillas «mismo lugar» y «entrego yo»: los datos se copian al guardar.
+  const copied = () => ({
+    ...(sameLocation ? { procedenciaProvincia: form.solicitanteProvincia, procedenciaCanton: form.solicitanteCanton } : {}),
+    ...(selfDelivery && selectedClient ? { entregadoPorNombre: selectedClient.name, entregadoPorCedula: selectedClient.cedula } : {}),
+  });
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (!selectedClient) {
@@ -312,7 +327,7 @@ export default function NewRequest() {
     setSaving(true);
     setFormError('');
     if (quoteId) {
-      const reception = Object.fromEntries(Object.entries(form).filter(([name]) => name !== 'modo' && name !== 'clientId'));
+      const reception = Object.fromEntries(Object.entries({ ...form, ...copied() }).filter(([name]) => name !== 'modo' && name !== 'clientId'));
       try {
         const response = await quoteService.convert(
           quoteId,
@@ -333,6 +348,7 @@ export default function NewRequest() {
     }
     const payload = {
       ...form,
+      ...copied(),
       ...(submissionId ? { externalSubmissionId: submissionId } : {}),
       aceptada: form.aceptada === 'true',
       fechaToma: form.fechaToma || null,
@@ -433,15 +449,15 @@ export default function NewRequest() {
               <p><strong>Solicitante:</strong> {selectedClient.name}</p>
               <p><strong>Cédula / RUC:</strong> {selectedClient.cedula || '—'}</p>
               <p><strong>Dirección:</strong> {selectedClient.address || '—'}</p>
-              <p><strong>Ciudad:</strong> {selectedClient.city || '—'}</p>
               <p><strong>Teléfono:</strong> {selectedClient.phone || '—'}</p>
               <p><strong>Correo:</strong> {selectedClient.email || '—'}</p>
               <p className="sm:col-span-2 text-xs">Estos datos se copian a la solicitud al guardarla.</p>
             </div>
           )}
           <div className="grid sm:grid-cols-2 gap-4">
-            {withNote('solicitanteProvincia', <Input label="Provincia del solicitante *" name="solicitanteProvincia" value={form.solicitanteProvincia} onChange={changeField} required maxLength={200} />)}
-            {withNote('solicitanteCanton', <Input label="Cantón del solicitante *" name="solicitanteCanton" value={form.solicitanteCanton} onChange={changeField} required maxLength={200} />)}
+            <LocationFields suffix=" del solicitante" required province={form.solicitanteProvincia} canton={form.solicitanteCanton}
+              notes={{ province: withNote('solicitanteProvincia', null), canton: withNote('solicitanteCanton', null) }}
+              onChange={({ province, canton }) => setForm((previous) => ({ ...previous, solicitanteProvincia: province, solicitanteCanton: canton }))} />
             {withNote('temaInvestigacion', <Input label="Tema de investigación" name="temaInvestigacion" value={form.temaInvestigacion} onChange={changeField} maxLength={2000} />)}
             {withNote('tutor', <Input label="Tutor" name="tutor" value={form.tutor} onChange={changeField} maxLength={500} />)}
           </div>
@@ -454,11 +470,13 @@ export default function NewRequest() {
               <option value="">Selecciona</option><option value="AMBIENTE">Ambiente</option><option value="REFRIGERADA">Refrigerada</option><option value="CONGELADA">Congelada</option>
             </Select>)}
             {withNote('tipoMuestra', <Input label="Tipo de muestra *" name="tipoMuestra" value={form.tipoMuestra} onChange={changeField} required maxLength={300} />)}
-            {withNote('procedenciaProvincia', <Input label="Provincia de procedencia *" name="procedenciaProvincia" value={form.procedenciaProvincia} onChange={changeField} required maxLength={200} />)}
-            {withNote('procedenciaCanton', <Input label="Cantón de procedencia *" name="procedenciaCanton" value={form.procedenciaCanton} onChange={changeField} required maxLength={200} />)}
+            <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={sameLocation} onChange={(event) => setSameLocation(event.target.checked)} className="accent-green-700" />La muestra es de la misma provincia y cantón del solicitante</label>
+            {!sameLocation && <LocationFields suffix=" de procedencia" required province={form.procedenciaProvincia} canton={form.procedenciaCanton}
+              notes={{ province: withNote('procedenciaProvincia', null), canton: withNote('procedenciaCanton', null) }}
+              onChange={({ province, canton }) => setForm((previous) => ({ ...previous, procedenciaProvincia: province, procedenciaCanton: canton }))} />}
             {withNote('procedenciaParroquia', <Input label="Parroquia de procedencia" name="procedenciaParroquia" value={form.procedenciaParroquia} onChange={changeField} maxLength={200} />)}
             {withNote('responsableToma', <Input label="Responsable de toma" name="responsableToma" value={form.responsableToma} onChange={changeField} maxLength={300} />)}
-            {withNote('fechaToma', <Input label="Fecha de toma" type="date" name="fechaToma" value={form.fechaToma} onChange={changeField} />)}
+            {withNote('fechaToma', <Input label="Fecha de toma" type="date" name="fechaToma" max={todayInEcuador()} value={form.fechaToma} onChange={changeField} />)}
             {withNote('envase', <Input label="Envase" name="envase" value={form.envase} onChange={changeField} maxLength={300} />)}
             {withNote('cantidadPorEnvase', <Input label="Cantidad por envase" name="cantidadPorEnvase" value={form.cantidadPorEnvase} onChange={changeField} maxLength={200} />)}
           </div>
@@ -477,7 +495,7 @@ export default function NewRequest() {
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div><Input label="Identificación / tratamiento *" value={sample.sampleName} onChange={(event) => changeSample(sample.key, 'sampleName', event.target.value)} required maxLength={300} />{sampleNote(sample, 'sampleName')}</div>
                   <div><Input label="Lote" value={sample.lote} onChange={(event) => changeSample(sample.key, 'lote', event.target.value)} maxLength={300} />{sampleNote(sample, 'lote')}</div>
-                  <div><Input label="Fecha de elaboración" type="date" value={sample.fechaElaboracion} onChange={(event) => changeSample(sample.key, 'fechaElaboracion', event.target.value)} />{sampleNote(sample, 'fechaElaboracion')}</div>
+                  <div><Input label="Fecha de elaboración" type="date" max={todayInEcuador()} value={sample.fechaElaboracion} onChange={(event) => changeSample(sample.key, 'fechaElaboracion', event.target.value)} />{sampleNote(sample, 'fechaElaboracion')}</div>
                 </div>
                 {quoteId && (
                   <div className="grid sm:grid-cols-2 gap-4">
@@ -511,10 +529,11 @@ export default function NewRequest() {
         <Section title="4. Recepción y aceptación">
           <div className="grid sm:grid-cols-2 gap-4">
             {withNote('observaciones', <Input label="Observaciones" name="observaciones" value={form.observaciones} onChange={changeField} maxLength={5000} />)}
-            {withNote('fechaRecepcion', <Input label="Fecha de recepción *" type="date" name="fechaRecepcion" value={form.fechaRecepcion} onChange={changeField} required />)}
+            {withNote('fechaRecepcion', <Input label="Fecha de recepción *" type="date" name="fechaRecepcion" max={todayInEcuador()} value={form.fechaRecepcion} onChange={changeField} required />)}
             {withNote('recibidoPorNombre', <Input label="Recibido por (nombre)" name="recibidoPorNombre" value={form.recibidoPorNombre} onChange={changeField} maxLength={300} />)}
-            {withNote('entregadoPorNombre', <Input label="Entregado por (nombre)" name="entregadoPorNombre" value={form.entregadoPorNombre} onChange={changeField} maxLength={300} />)}
-            {withNote('entregadoPorCedula', <Input label="Cédula de quien entrega" name="entregadoPorCedula" value={form.entregadoPorCedula} onChange={changeField} maxLength={30} />)}
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selfDelivery} onChange={(event) => setSelfDelivery(event.target.checked)} className="accent-green-700" />Entrega el mismo solicitante</label>
+            {!selfDelivery && withNote('entregadoPorNombre', <Input label="Entregado por (nombre)" name="entregadoPorNombre" value={form.entregadoPorNombre} onChange={changeField} maxLength={300} />)}
+            {!selfDelivery && withNote('entregadoPorCedula', <Input label="Cédula de quien entrega" name="entregadoPorCedula" value={form.entregadoPorCedula} onChange={changeField} maxLength={30} />)}
             {withNote('receptadoPorId', <Select label="Receptado por (laboratorio) *" name="receptadoPorId" value={form.receptadoPorId} onChange={changeField} required>
               <option value="">Selecciona un usuario activo</option>
               {users.map((user) => <option key={user.id} value={user.id}>{user.fullName} · {user.role}</option>)}

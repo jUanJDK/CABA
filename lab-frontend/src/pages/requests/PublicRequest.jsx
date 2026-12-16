@@ -3,16 +3,20 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { CheckCircle, ClipboardList, Plus, Send, Trash2 } from 'lucide-react';
 import { publicRequestService } from '../../services/publicRequestService';
 import { filterAnalysisCatalog } from '../../lib/analysisSearch';
+import LocationFields from '../../components/common/LocationFields';
+import IdTypeSelect from '../../components/common/IdTypeSelect';
+import { identificationError, deliveryIdError } from '../../lib/identificacion';
+import { todayInEcuador } from '../../lib/dates';
 
 const emptyForm = () => ({
-  requesterName: '', cedulaRuc: '', address: '', city: '', province: '', canton: '', phone: '', email: '',
+  requesterName: '', cedulaRuc: '', address: '', tipoIdentificacion: 'CEDULA_RUC', province: '', canton: '', phone: '', email: '',
   researchTopic: '', tutor: '', conservation: '', sampleProvince: '', sampleCanton: '', sampleParish: '',
   sampleCollectedBy: '', sampleCollectedAt: '', sampleType: '', container: '', quantityPerContainer: '',
   observations: '', deliveredByName: '', deliveredByCedula: '', personalDataConsent: false, website: '',
 });
 const newSample = () => ({ key: `${Date.now()}-${Math.random()}`, sampleName: '', lote: '', fechaElaboracion: '', serviceCodes: [], analysisSearch: '', activeAnalysisIndex: 0, analysisOpen: false });
 
-function Field({ label, name, value, onChange, required = false, type = 'text', maxLength, className = '', tabIndex, autoComplete }) {
+function Field({ label, name, value, onChange, required = false, type = 'text', maxLength, className = '', tabIndex, autoComplete, max }) {
   return (
     <label className={`block text-sm ${className}`}>
       <span className="mb-1 block font-medium text-gray-700">{label}{required && ' *'}</span>
@@ -23,6 +27,7 @@ function Field({ label, name, value, onChange, required = false, type = 'text', 
         onChange={onChange}
         required={required}
         maxLength={maxLength}
+        max={max}
         tabIndex={tabIndex}
         autoComplete={autoComplete}
         className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-green-700 focus:ring-2 focus:ring-green-100"
@@ -60,6 +65,8 @@ export default function PublicRequest() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [sameLocation, setSameLocation] = useState(false);
+  const [selfDelivery, setSelfDelivery] = useState(false);
   const errorRef = useRef(null);
 
   // El aviso está arriba y el botón abajo: sin esto parece que no pasa nada.
@@ -108,10 +115,18 @@ export default function PublicRequest() {
       setError('Cada muestra necesita identificación y al menos un análisis solicitado.');
       return;
     }
+    const identification = identificationError(form.cedulaRuc, form.tipoIdentificacion)
+      || (!selfDelivery && deliveryIdError(form.deliveredByCedula));
+    if (identification) {
+      setError(identification);
+      return;
+    }
     setSaving(true);
     try {
       const { data } = await publicRequestService.submit({
         ...form,
+        ...(sameLocation ? { sampleProvince: form.province, sampleCanton: form.canton } : {}),
+        ...(selfDelivery ? { deliveredByName: form.requesterName, deliveredByCedula: form.cedulaRuc } : {}),
         personalDataConsent: true,
         sampleCollectedAt: form.sampleCollectedAt || null,
         samples: samples.map(({ sampleName, lote, fechaElaboracion, serviceCodes }) => ({
@@ -138,12 +153,11 @@ export default function PublicRequest() {
         <form onSubmit={handleSubmit} className="space-y-5">
           <PublicPanel title="1. Datos del solicitante">
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Persona o empresa" name="requesterName" value={form.requesterName} onChange={updateField} required maxLength={200} />
-              <Field label="Cédula, RUC o pasaporte" name="cedulaRuc" value={form.cedulaRuc} onChange={updateField} required maxLength={30} />
-              <Field label="Dirección" name="address" value={form.address} onChange={updateField} required maxLength={500} />
-              <Field label="Ciudad" name="city" value={form.city} onChange={updateField} required maxLength={120} />
-              <Field label="Provincia" name="province" value={form.province} onChange={updateField} required maxLength={120} />
-              <Field label="Cantón" name="canton" value={form.canton} onChange={updateField} required maxLength={120} />
+              <Field label="Persona o empresa" name="requesterName" value={form.requesterName} onChange={updateField} required maxLength={200} className="sm:col-span-2" />
+              <IdTypeSelect value={form.tipoIdentificacion} onChange={(value) => setForm((previous) => ({ ...previous, tipoIdentificacion: value }))} />
+              <Field label={form.tipoIdentificacion === 'PASAPORTE' ? 'Número de pasaporte' : 'Cédula o RUC'} name="cedulaRuc" value={form.cedulaRuc} onChange={updateField} required maxLength={30} />
+              <LocationFields province={form.province} canton={form.canton} required onChange={({ province, canton }) => setForm((previous) => ({ ...previous, province, canton }))} />
+              <Field label="Dirección" name="address" value={form.address} onChange={updateField} required maxLength={500} className="sm:col-span-2" />
               <Field label="Teléfono" name="phone" value={form.phone} onChange={updateField} required maxLength={32} />
               <Field label="Correo electrónico" name="email" value={form.email} onChange={updateField} required type="email" maxLength={254} />
               <Field label="Tema de investigación" name="researchTopic" value={form.researchTopic} onChange={updateField} maxLength={2000} className="sm:col-span-2" />
@@ -156,11 +170,11 @@ export default function PublicRequest() {
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="block text-sm"><span className="mb-1 block font-medium text-gray-700">Conservación *</span><select name="conservation" value={form.conservation} onChange={updateField} required className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5"><option value="">Selecciona</option><option value="AMBIENTE">Ambiente</option><option value="REFRIGERADA">Refrigerada</option><option value="CONGELADA">Congelada</option></select></label>
               <Field label="Tipo de muestra" name="sampleType" value={form.sampleType} onChange={updateField} required maxLength={300} />
-              <Field label="Provincia de procedencia" name="sampleProvince" value={form.sampleProvince} onChange={updateField} required maxLength={120} />
-              <Field label="Cantón de procedencia" name="sampleCanton" value={form.sampleCanton} onChange={updateField} required maxLength={120} />
+              <label className="flex items-center gap-2 text-sm text-gray-700 sm:col-span-2"><input type="checkbox" checked={sameLocation} onChange={(event) => setSameLocation(event.target.checked)} className="accent-green-700" />La muestra es de la misma provincia y cantón del solicitante</label>
+              {!sameLocation && <LocationFields suffix=" de procedencia" province={form.sampleProvince} canton={form.sampleCanton} required onChange={({ province, canton }) => setForm((previous) => ({ ...previous, sampleProvince: province, sampleCanton: canton }))} />}
               <Field label="Parroquia" name="sampleParish" value={form.sampleParish} onChange={updateField} maxLength={120} />
               <Field label="Responsable de la toma" name="sampleCollectedBy" value={form.sampleCollectedBy} onChange={updateField} maxLength={200} />
-              <Field label="Fecha de toma" name="sampleCollectedAt" value={form.sampleCollectedAt} onChange={updateField} type="date" />
+              <Field label="Fecha de toma" name="sampleCollectedAt" value={form.sampleCollectedAt} onChange={updateField} type="date" max={todayInEcuador()} />
               <Field label="Envase" name="container" value={form.container} onChange={updateField} maxLength={300} />
               <Field label="Cantidad por envase" name="quantityPerContainer" value={form.quantityPerContainer} onChange={updateField} maxLength={200} />
             </div>
@@ -171,7 +185,7 @@ export default function PublicRequest() {
               {samples.map((sample, index) => (
                 <article key={sample.key} className="space-y-4 rounded-xl border border-gray-200 p-4">
                   <div className="flex items-center justify-between"><h3 className="font-semibold text-gray-800">Muestra {index + 1}</h3><button type="button" onClick={() => setSamples((previous) => previous.length > 1 ? previous.filter((item) => item.key !== sample.key) : previous)} disabled={samples.length === 1} className="rounded-lg p-2 text-red-700 disabled:opacity-40" aria-label="Quitar muestra"><Trash2 className="h-4 w-4" /></button></div>
-                  <div className="grid gap-4 sm:grid-cols-2"><Field label="Identificación / tratamiento" value={sample.sampleName} onChange={(event) => updateSample(sample.key, 'sampleName', event.target.value)} required maxLength={300} /><Field label="Lote" value={sample.lote} onChange={(event) => updateSample(sample.key, 'lote', event.target.value)} maxLength={300} /><Field label="Fecha de elaboración" value={sample.fechaElaboracion} onChange={(event) => updateSample(sample.key, 'fechaElaboracion', event.target.value)} type="date" /></div>
+                  <div className="grid gap-4 sm:grid-cols-2"><Field label="Identificación / tratamiento" value={sample.sampleName} onChange={(event) => updateSample(sample.key, 'sampleName', event.target.value)} required maxLength={300} /><Field label="Lote" value={sample.lote} onChange={(event) => updateSample(sample.key, 'lote', event.target.value)} maxLength={300} /><Field label="Fecha de elaboración" value={sample.fechaElaboracion} onChange={(event) => updateSample(sample.key, 'fechaElaboracion', event.target.value)} type="date" max={todayInEcuador()} /></div>
                   <fieldset>
                     <legend className="mb-2 text-sm font-medium text-gray-700">Análisis solicitados * (puedes elegir varios)</legend>
                     {catalog.length === 0 ? <p className="text-sm text-amber-700">No hay análisis activos disponibles actualmente.</p> : <>
@@ -228,7 +242,7 @@ export default function PublicRequest() {
           </PublicPanel>
 
           <PublicPanel title="4. Observaciones y entrega">
-            <div className="grid gap-4 sm:grid-cols-2"><Field label="Nombre de quien entrega" name="deliveredByName" value={form.deliveredByName} onChange={updateField} maxLength={200} /><Field label="Cédula de quien entrega" name="deliveredByCedula" value={form.deliveredByCedula} onChange={updateField} maxLength={30} /><Field label="Observaciones" name="observations" value={form.observations} onChange={updateField} maxLength={5000} className="sm:col-span-2" /></div>
+            <div className="grid gap-4 sm:grid-cols-2"><label className="flex items-center gap-2 text-sm text-gray-700 sm:col-span-2"><input type="checkbox" checked={selfDelivery} onChange={(event) => setSelfDelivery(event.target.checked)} className="accent-green-700" />Entrego yo las muestras</label>{!selfDelivery && <><Field label="Nombre de quien entrega" name="deliveredByName" value={form.deliveredByName} onChange={updateField} maxLength={200} /><Field label="Cédula de quien entrega" name="deliveredByCedula" value={form.deliveredByCedula} onChange={updateField} maxLength={30} /></>}<Field label="Observaciones" name="observations" value={form.observations} onChange={updateField} maxLength={5000} className="sm:col-span-2" /></div>
             <label className="flex items-start gap-3 rounded-xl bg-gray-50 p-4 text-sm text-gray-700"><input type="checkbox" checked={form.personalDataConsent} onChange={(event) => setForm((previous) => ({ ...previous, personalDataConsent: event.target.checked }))} required className="mt-1 accent-green-700" /><span>Autorizo el tratamiento de los datos personales incluidos en este formulario para gestionar y dar seguimiento a esta solicitud. *</span></label>
             <div aria-hidden="true" className="absolute -left-[10000px] top-auto h-px w-px overflow-hidden"><Field label="Sitio web" name="website" value={form.website} onChange={updateField} tabIndex={-1} autoComplete="off" /></div>
             <p className="text-xs text-gray-500">El envío quedará pendiente de revisión. No crea una solicitud operativa ni inicia análisis.</p>

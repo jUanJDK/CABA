@@ -4,7 +4,7 @@ const { createExternalRequestSchema, reviewExternalRequestSchema } = require('./
 
 const validSubmission = () => ({
   requesterName: 'Persona de prueba',
-  cedulaRuc: '1234567890',
+  cedulaRuc: '1710034065',
   address: 'Calle 1',
   city: 'Portoviejo',
   province: 'Manabí',
@@ -55,11 +55,11 @@ test('observación requiere una nota; aprobación solo cambia el estado permitid
   assert.equal(reviewExternalRequestSchema.safeParse({ reviewStatus: 'PENDING_REVIEW' }).success, false);
 });
 
-test('exige cédula, RUC o pasaporte, sin imponer formato', () => {
+test('exige una cédula o RUC válidos, o un pasaporte declarado', () => {
   const { cedulaRuc, ...without } = validSubmission();
   assert.equal(createExternalRequestSchema.safeParse(without).success, false);
   assert.equal(createExternalRequestSchema.safeParse({ ...validSubmission(), cedulaRuc: '   ' }).success, false);
-  assert.equal(createExternalRequestSchema.safeParse({ ...validSubmission(), cedulaRuc: 'AB123456' }).success, true);
+  assert.equal(createExternalRequestSchema.safeParse({ ...validSubmission(), cedulaRuc: 'AB123456', tipoIdentificacion: 'PASAPORTE' }).success, true);
 });
 
 test('los errores del formulario público salen en español, con el campo y sin repetirse', () => {

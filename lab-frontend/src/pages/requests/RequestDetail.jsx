@@ -252,7 +252,7 @@ export default function RequestDetail() {
             <DetailField label="Persona o empresa" value={request.solicitanteNombre || request.client} />
             <DetailField label="Cédula / RUC" value={request.solicitanteCedula} />
             <DetailField label="Dirección" value={request.solicitanteDireccion} />
-            <DetailField label="Ciudad" value={request.solicitanteCiudad} />
+            {request.solicitanteCiudad && <DetailField label="Ciudad" value={request.solicitanteCiudad} />}
             <DetailField label="Provincia" value={request.solicitanteProvincia} />
             <DetailField label="Cantón" value={request.solicitanteCanton} />
             <DetailField label="Teléfono" value={request.solicitanteTelefono} />

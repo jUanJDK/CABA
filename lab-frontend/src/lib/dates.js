@@ -22,3 +22,6 @@ export function formatDate(value) {
     year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
   });
 }
+
+// Hoy en Ecuador (AAAA-MM-DD), para no admitir fechas futuras.
+export const todayInEcuador = () => new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString().slice(0, 10);

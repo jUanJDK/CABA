@@ -94,7 +94,7 @@ export default function ClientsList() {
           <div className="flex-1 relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: '#666666' }} />
             <Input
-              placeholder="Buscar por nombre, email, teléfono o ciudad..."
+              placeholder="Buscar por nombre, email, teléfono o cantón..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="pl-9 w-full"
@@ -114,8 +114,8 @@ export default function ClientsList() {
           >
             <option value="name-asc">Nombre (A-Z)</option>
             <option value="name-desc">Nombre (Z-A)</option>
-            <option value="city-asc">Ciudad (A-Z)</option>
-            <option value="city-desc">Ciudad (Z-A)</option>
+            <option value="city-asc">Cantón (A-Z)</option>
+            <option value="city-desc">Cantón (Z-A)</option>
           </select>
         </div>
         {searchTerm && (

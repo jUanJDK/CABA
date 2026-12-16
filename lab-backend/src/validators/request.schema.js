@@ -1,7 +1,11 @@
 const { z } = require("zod");
+const { pastDate, checkLocations } = require("./fields");
+const { deliveryIdError } = require("../services/identificationCheck");
+
+const LOCATIONS = [["solicitanteProvincia", "solicitanteCanton"], ["procedenciaProvincia", "procedenciaCanton"]];
 
 const optionalText = (max = 500) => z.string().trim().max(max).optional().nullable();
-const optionalDate = z.iso.date().optional().nullable();
+const optionalDate = pastDate.optional().nullable();
 
 const createDirectRequestSchema = z.object({
   // PENDIENTE: queda en espera hasta tener precio aceptado. SIN_COTIZACION: caso especial.
@@ -24,10 +28,13 @@ const createDirectRequestSchema = z.object({
   observaciones: optionalText(5000),
   recibidoPorNombre: optionalText(300),
   entregadoPorNombre: optionalText(300),
-  entregadoPorCedula: optionalText(30),
+  entregadoPorCedula: optionalText(30).superRefine((value, context) => {
+    const message = deliveryIdError(value);
+    if (message) context.addIssue({ code: "custom", message });
+  }),
   receptadoPorId: z.string().uuid(),
   aceptada: z.boolean(),
-  fechaRecepcion: z.iso.date(),
+  fechaRecepcion: pastDate,
   samples: z.array(z.object({
     sampleName: z.string().trim().min(1).max(300),
     lote: optionalText(300),
@@ -38,7 +45,7 @@ const createDirectRequestSchema = z.object({
 }).refine((data) => !(data.externalSubmissionId && data.modo === "SIN_COTIZACION"), {
   path: ["modo"],
   message: "La muestra de un envío externo queda pendiente de cotización",
-});
+}).superRefine(checkLocations(LOCATIONS));
 
 const createRequestSchema = z.object({
   clientId: z.string().uuid(),
@@ -64,6 +71,6 @@ const quoteReceptionSchema = z.object({
     "tipoMuestra", "envase", "cantidadPorEnvase", "observaciones", "recibidoPorNombre",
     "entregadoPorNombre", "entregadoPorCedula", "receptadoPorId", "aceptada", "fechaRecepcion",
   ].map((key) => [key, shared[key]])),
-});
+}).superRefine(checkLocations(LOCATIONS));
 
 module.exports = { createRequestSchema, createDirectRequestSchema, quoteReceptionSchema };

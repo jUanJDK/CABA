@@ -73,6 +73,8 @@ function requestFieldsFromClient(client) {
     solicitanteCedula: client.cedula,
     solicitanteDireccion: client.address,
     solicitanteCiudad: client.city,
+    solicitanteProvincia: client.province,
+    solicitanteCanton: client.canton,
     solicitanteTelefono: client.phone,
     solicitanteCorreo: client.email,
   };

@@ -1,3 +1,4 @@
+const { ecuadorDay } = require("./ecuadorDay");
 const { prisma } = require("../db/prisma");
 const { assertConvertible } = require("./quoteStatus");
 const { requestFieldsFromSubmission, requestFieldsFromClient, ruleError } = require("./flowLinks");
@@ -95,6 +96,10 @@ async function convertQuoteToRequest(quoteId, { samples, reception }, userId) {
     const receiver = await tx.user.findFirst({ where: { id: reception.receptadoPorId, isActive: true }, select: { id: true } });
     if (!receiver) throw ruleError("El usuario que recepta debe existir y estar activo", 400);
     const day = (value) => (value ? new Date(`${value}T00:00:00.000Z`) : null);
+    const today = ecuadorDay(new Date());
+    if (samples.some((s) => s.fechaElaboracion && String(s.fechaElaboracion).slice(0, 10) > today)) {
+      throw ruleError("La fecha de elaboración no puede ser futura", 400);
+    }
     const written = Object.fromEntries(Object.entries(reception).map(([key, value]) => [key, value === "" || value === undefined ? null : value]));
     const received = {
       ...(submission ? requestFieldsFromSubmission(submission) : requestFieldsFromClient(quote.client)),

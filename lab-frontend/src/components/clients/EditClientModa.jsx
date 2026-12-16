@@ -17,9 +17,12 @@ import Input from '../ui/Input';
 import { clientService } from '../../services/clientService';
 import { showWarnings } from '../../lib/showWarnings';
 
+import LocationFields from '../../components/common/LocationFields';
+import IdTypeSelect from '../../components/common/IdTypeSelect';
+import { identificationError } from '../../lib/identificacion';
 export default function EditClientModal({ isOpen, onClose, client, onSaved }) {
   const [formData, setFormData] = useState({
-    name: '', address: '', city: '', phone: '', email: ''
+    name: '', address: '', province: '', canton: '', tipoIdentificacion: 'CEDULA_RUC', phone: '', email: ''
   });
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -31,7 +34,9 @@ export default function EditClientModal({ isOpen, onClose, client, onSaved }) {
         name: client.name || '',
         cedula: client.cedula || '',
         address: client.address || '',
-        city: client.city || '',
+        province: client.province || '',
+        canton: client.canton || '',
+        tipoIdentificacion: /[a-z]/i.test(client.cedula || '') ? 'PASAPORTE' : 'CEDULA_RUC',
         phone: client.phone || '',
         email: client.email || ''
       });
@@ -49,6 +54,10 @@ export default function EditClientModal({ isOpen, onClose, client, onSaved }) {
     const newErrors = {};
     if (!formData.name.trim()) newErrors.name = 'El nombre es obligatorio';
     if (!formData.cedula?.trim()) newErrors.cedula = 'La cédula, RUC o pasaporte es obligatorio';
+    else if (formData.cedula !== (client.cedula || '')) {
+      const problem = identificationError(formData.cedula, formData.tipoIdentificacion);
+      if (problem) newErrors.cedula = problem;
+    }
     if (formData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
       newErrors.email = 'Email inválido';
     }
@@ -144,25 +153,19 @@ export default function EditClientModal({ isOpen, onClose, client, onSaved }) {
             placeholder="Ej: 1234567890"
           />
 
-          {/* Grid para Ciudad y Teléfono */}
+          <IdTypeSelect value={formData.tipoIdentificacion} onChange={(value) => setFormData((prev) => ({ ...prev, tipoIdentificacion: value }))} />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Input
-              label="Ciudad"
-              name="city"
-              value={formData.city}
-              onChange={handleChange}
-              icon={Building2}
-              placeholder="Ej: Portoviejo"
-            />
-            <Input
-              label="Teléfono"
-              name="phone"
-              value={formData.phone}
-              onChange={handleChange}
-              icon={Phone}
-              placeholder="Ej: +593 987654321"
-            />
+            <LocationFields province={formData.province} canton={formData.canton}
+              onChange={({ province, canton }) => setFormData((prev) => ({ ...prev, province, canton }))} />
           </div>
+          <Input
+            label="Teléfono"
+            name="phone"
+            value={formData.phone}
+            onChange={handleChange}
+            icon={Phone}
+            placeholder="Ej: +593 987654321"
+          />
 
           {/* Email */}
           <Input

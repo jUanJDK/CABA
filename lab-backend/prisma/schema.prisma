@@ -35,6 +35,8 @@ model Client {
   cedula    String?  
   address   String?
   city      String?
+  province  String?
+  canton    String?
   phone     String?
   email     String?
   acuerdoFirmado  Boolean   @default(false)

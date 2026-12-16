@@ -7,7 +7,10 @@ const adaptClientFromBackend = (backendClient) => {
     name: backendClient.name,
     cedula: backendClient.cedula || "",
     address: backendClient.address || "",
-    city: backendClient.city || "",
+    // «city» es lo que muestra la lista: el cantón o, en fichas antiguas, la ciudad.
+    city: backendClient.canton || backendClient.city || "",
+    province: backendClient.province || "",
+    canton: backendClient.canton || "",
     phone: backendClient.phone || "",
     email: backendClient.email || "",
     createdAt: backendClient.createdAt,
@@ -41,7 +44,9 @@ export const clientService = {
       name: data.name,
       cedula: data.cedula || undefined,
       address: data.address || undefined,
-      city: data.city || undefined,
+      province: data.province || undefined,
+      canton: data.canton || undefined,
+      tipoIdentificacion: data.tipoIdentificacion,
       phone: data.phone || undefined,
       email: data.email || undefined,
     };
@@ -54,7 +59,9 @@ export const clientService = {
       name: data.name,
       cedula: data.cedula || undefined,
       address: data.address || undefined,
-      city: data.city || undefined,
+      province: data.province || undefined,
+      canton: data.canton || undefined,
+      tipoIdentificacion: data.tipoIdentificacion,
       phone: data.phone || undefined,
       email: data.email || undefined,
     };

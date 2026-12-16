@@ -1,7 +1,9 @@
 const { z } = require('zod');
+const { pastDate, checkLocations } = require('./fields');
+const { identificationError, deliveryIdError } = require('../services/identificationCheck');
 
 const optionalText = (max) => z.string().trim().max(max).optional().nullable();
-const optionalDate = z.iso.date().optional().nullable();
+const optionalDate = pastDate.optional().nullable();
 const phone = z.string().trim().min(7).max(32)
   .regex(/^\+?[0-9 ()-]+$/, 'Usa solo números, espacios, paréntesis, guiones y un + inicial')
   .refine((value) => {
@@ -22,7 +24,8 @@ const createExternalRequestSchema = z.object({
   cedulaRuc: z.string({ error: 'Escribe tu cédula, RUC o pasaporte' }).trim()
     .min(1, 'Escribe tu cédula, RUC o pasaporte').max(30),
   address: z.string().trim().min(3).max(500),
-  city: z.string().trim().min(2).max(120),
+  city: optionalText(120),
+  tipoIdentificacion: z.enum(['CEDULA_RUC', 'PASAPORTE']).default('CEDULA_RUC'),
   province: z.string().trim().min(2).max(120),
   canton: z.string().trim().min(2).max(120),
   phone,
@@ -40,12 +43,20 @@ const createExternalRequestSchema = z.object({
   quantityPerContainer: optionalText(200),
   observations: optionalText(5000),
   deliveredByName: optionalText(200),
-  deliveredByCedula: optionalText(30),
+  deliveredByCedula: optionalText(30).superRefine((value, context) => {
+    const message = deliveryIdError(value);
+    if (message) context.addIssue({ code: 'custom', message });
+  }),
   personalDataConsent: z.literal(true, { error: 'Debes aceptar el tratamiento de datos personales' }),
   // Campo trampa para bots. Nunca se guarda ni se devuelve.
   website: z.string().max(500).optional().default(''),
   samples: z.array(publicSampleSchema).min(1).max(100),
-}).strip();
+}).strip()
+  .superRefine((data, context) => {
+    const message = identificationError(data.cedulaRuc, data.tipoIdentificacion);
+    if (message) context.addIssue({ code: 'custom', path: ['cedulaRuc'], message });
+  })
+  .superRefine(checkLocations([['province', 'canton'], ['sampleProvince', 'sampleCanton']], { strict: true }));
 
 const reviewExternalRequestSchema = z.object({
   reviewStatus: z.enum(['APPROVED', 'OBSERVED', 'REJECTED']),

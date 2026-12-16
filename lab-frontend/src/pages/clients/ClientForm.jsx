@@ -17,6 +17,9 @@ import {
 import { clientService } from '../../services/clientService';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
+import LocationFields from '../../components/common/LocationFields';
+import IdTypeSelect from '../../components/common/IdTypeSelect';
+import { identificationError } from '../../lib/identificacion';
 import Swal from 'sweetalert2';
 import { showWarnings } from '../../lib/showWarnings';
 
@@ -29,13 +32,16 @@ export default function ClientForm() {
     name: '',
     cedula: '',
     address: '',
-    city: '',
+    province: '',
+    canton: '',
+    tipoIdentificacion: 'CEDULA_RUC',
     phone: '',
     email: ''
   });
 
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState({});
+  const [savedId, setSavedId] = useState('');
 
   useEffect(() => {
     if (isEditing) {
@@ -47,7 +53,8 @@ export default function ClientForm() {
     setLoading(true);
     try {
       const response = await clientService.getById(id);
-      setFormData(response.data);
+      setFormData({ ...response.data, tipoIdentificacion: /[a-z]/i.test(response.data.cedula) ? 'PASAPORTE' : 'CEDULA_RUC' });
+      setSavedId(response.data.cedula);
       //eslint-disable-next-line no-unused-vars
     } catch (error) {
       navigate('/clients');
@@ -79,6 +86,11 @@ export default function ClientForm() {
     }
 
     if (!formData.cedula?.trim()) newErrors.cedula = 'La cédula, RUC o pasaporte es obligatorio';
+    // A los clientes antiguos no se les bloquea mientras no cambien su identificación.
+    else if (formData.cedula !== savedId) {
+      const problem = identificationError(formData.cedula, formData.tipoIdentificacion);
+      if (problem) newErrors.cedula = problem;
+    }
 
     if (formData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
       newErrors.email = 'Email inválido';
@@ -209,6 +221,8 @@ export default function ClientForm() {
             />
           </div>
 
+          <IdTypeSelect value={formData.tipoIdentificacion} onChange={(value) => setFormData((prev) => ({ ...prev, tipoIdentificacion: value }))} />
+
           {/* Cédula */}
           <div className="md:col-span-2">
             <Input
@@ -222,6 +236,9 @@ export default function ClientForm() {
             />
           </div>
 
+          <LocationFields province={formData.province} canton={formData.canton}
+            onChange={({ province, canton }) => setFormData((prev) => ({ ...prev, province, canton }))} />
+
           {/* Dirección */}
           <Input
             label="Dirección"
@@ -231,17 +248,6 @@ export default function ClientForm() {
             error={errors.address}
             icon={MapPin}
             placeholder="Ej: Av. Principal 123"
-          />
-
-          {/* Ciudad */}
-          <Input
-            label="Ciudad"
-            name="city"
-            value={formData.city}
-            onChange={handleChange}
-            error={errors.city}
-            icon={Building2}
-            placeholder="Ej: Portoviejo"
           />
 
           {/* Teléfono */}
