@@ -6,8 +6,11 @@ const {
   postEnlace, putEnlace, deleteEnlace
 } = require("../controllers/documento.controller");
 
-router.use(authMiddleware, requireAdmin);
+router.use(authMiddleware);
 router.get("/", getCategorias);
+
+// El analista solo consulta; crear, editar y borrar es del administrador
+router.use(requireAdmin);
 router.post("/categorias", postCategoria);
 router.put("/categorias/:id", putCategoria);
 router.delete("/categorias/:id", deleteCategoria);

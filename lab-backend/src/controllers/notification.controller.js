@@ -99,28 +99,26 @@ async function streamNotifications(req, res) {
         notifications = [...notifInformes, ...notifEquipos, ...notifStock];
       }
 
-      if (role === "ADMIN") {
-        const mensajesNoLeidos = await prisma.mensaje.findMany({
-          where: { toId: userId, leido: false },
-          include: { from: { select: { fullName: true } } },
-          orderBy: { createdAt: "desc" },
-          take: 10,
-        });
+      const mensajesNoLeidos = await prisma.mensaje.findMany({
+        where: { toId: userId, leido: false },
+        include: { from: { select: { fullName: true } } },
+        orderBy: { createdAt: "desc" },
+        take: 10,
+      });
 
-        const notifMensajes = mensajesNoLeidos.map((m) => ({
-          id: `mensaje-${m.id}`,
-          tipo: "MENSAJE",
-          titulo: `Mensaje de ${m.from.fullName}`,
-          mensaje:
-            m.contenido.length > 60
-              ? m.contenido.substring(0, 60) + "..."
-              : m.contenido,
-          fecha: m.createdAt,
-          mensajeId: m.id,
-        }));
+      const notifMensajes = mensajesNoLeidos.map((m) => ({
+        id: `mensaje-${m.id}`,
+        tipo: "MENSAJE",
+        titulo: `Mensaje de ${m.from.fullName}`,
+        mensaje:
+          m.contenido.length > 60
+            ? m.contenido.substring(0, 60) + "..."
+            : m.contenido,
+        fecha: m.createdAt,
+        mensajeId: m.id,
+      }));
 
-        notifications = [...notifMensajes, ...notifications];
-      }
+      notifications = [...notifMensajes, ...notifications];
 
       const data = JSON.stringify({
         count: notifications.length,

@@ -26,6 +26,11 @@ export const mensajeService = {
     return response.data || response;
   },
   
+  getContactos: async () => {
+    const response = await api.get('/mensajes/contactos');
+    return response.data || response;
+  },
+
   getConversaciones: async () => {
   const response = await api.get('/mensajes/conversaciones');
   return response.data || response;

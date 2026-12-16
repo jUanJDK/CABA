@@ -13,10 +13,12 @@ import {
   ChevronUp,
   FileText,
   Globe,
-  Archive
+  Archive,
+  Search
 } from 'lucide-react';
 import { documentoService } from '../../services/documentoService';
 import { useAuthStore } from '../../store/authStore';
+import { normalizeAnalysisSearch as normalizar } from '../../lib/analysisSearch';
 import Swal from 'sweetalert2';
 
 export default function DocumentosPage() {
@@ -25,6 +27,7 @@ export default function DocumentosPage() {
   const [categorias, setCategorias] = useState([]);
   const [loading, setLoading] = useState(true);
   const [expandidas, setExpandidas] = useState({});
+  const [busqueda, setBusqueda] = useState('');
 
   // Estados modales
   const [showCatModal, setShowCatModal] = useState(false);
@@ -64,6 +67,16 @@ export default function DocumentosPage() {
       setLoading(false);
     }
   };
+
+  // Si coincide la categoría se muestra entera; si no, solo los enlaces que coinciden
+  const texto = normalizar(busqueda);
+  const coincide = (valor) => normalizar(valor).includes(texto);
+  const categoriasVisibles = !texto ? categorias : categorias
+    .map((cat) => coincide(cat.nombre) ? cat : {
+      ...cat,
+      enlaces: (cat.enlaces || []).filter((e) => coincide(e.titulo) || coincide(e.descripcion))
+    })
+    .filter((cat) => coincide(cat.nombre) || cat.enlaces.length > 0);
 
   const toggleExpand = (id) => {
     setExpandidas(prev => ({ ...prev, [id]: !prev[id] }));
@@ -344,6 +357,24 @@ export default function DocumentosPage() {
         </div>
       )}
 
+      {/* Buscador */}
+      {categorias.length > 0 && (
+        <div className="bg-white rounded-xl border p-4 shadow-sm" style={{ borderColor: '#E5E5E5' }}>
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: '#999999' }} />
+            <input
+              type="search"
+              aria-label="Buscar en documentos"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Buscar por categoría, título o descripción..."
+              className="w-full pl-10 pr-4 py-2.5 border rounded-xl text-sm"
+              style={{ borderColor: '#E5E5E5', color: '#333333' }}
+            />
+          </div>
+        </div>
+      )}
+
       {/* Lista de categorías */}
       {categorias.length === 0 ? (
         <div className="bg-white rounded-2xl border p-12 text-center shadow-sm" style={{ borderColor: '#E5E5E5' }}>
@@ -371,13 +402,16 @@ export default function DocumentosPage() {
         </div>
       ) : (
         <div className="space-y-4">
-          {categorias.map((cat) => (
+          {categoriasVisibles.length === 0 && (
+            <p className="text-sm text-center py-8" style={{ color: '#666666' }}>No se encontró nada con esa búsqueda</p>
+          )}
+          {categoriasVisibles.map((cat) => (
             <div key={cat.id} className="bg-white rounded-2xl border shadow-sm overflow-hidden transition-all duration-200 hover:shadow-md"
               style={{ borderColor: '#E5E5E5' }}>
 
               {/* Header categoría */}
               <div className="flex items-center justify-between px-6 py-4 cursor-pointer transition-colors"
-                style={{ backgroundColor: '#F9F9F9', borderBottom: expandidas[cat.id] ? '1px solid #E5E5E5' : 'none' }}
+                style={{ backgroundColor: '#F9F9F9', borderBottom: (texto || expandidas[cat.id]) ? '1px solid #E5E5E5' : 'none' }}
                 onClick={() => toggleExpand(cat.id)}>
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ backgroundColor: '#E8F5E9' }}>
@@ -411,7 +445,7 @@ export default function DocumentosPage() {
                       </button>
                     </>
                   )}
-                  {expandidas[cat.id]
+                  {(texto || expandidas[cat.id])
                     ? <ChevronUp className="w-5 h-5" style={{ color: '#666666' }} />
                     : <ChevronDown className="w-5 h-5" style={{ color: '#666666' }} />
                   }
@@ -419,7 +453,7 @@ export default function DocumentosPage() {
               </div>
 
               {/* Lista de enlaces */}
-              {expandidas[cat.id] && (
+              {(texto || expandidas[cat.id]) && (
                 <div className="p-4 space-y-2">
                   {cat.enlaces?.map((enlace) => (
                     <div key={enlace.id}

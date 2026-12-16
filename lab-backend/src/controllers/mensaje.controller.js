@@ -23,6 +23,9 @@ async function postMensaje(req, res, next) {
 
     const destinatario = await prisma.user.findUnique({ where: { id: toId } });
     if (!destinatario) return res.status(404).json({ message: 'Usuario no encontrado' });
+    if (req.user.role !== 'ADMIN' && (destinatario.role !== 'ADMIN' || !destinatario.isActive)) {
+      return res.status(403).json({ message: 'Solo puedes escribir a un administrador' });
+    }
 
     const mensaje = await prisma.mensaje.create({
       data: { fromId, toId, contenido: contenido.trim() },
@@ -138,4 +141,16 @@ async function getConversaciones(req, res, next) {
   } catch (e) { next(e); }
 }
 
-module.exports = { getMensajes, postMensaje, marcarLeido, marcarTodosLeidos, getConversacion, getConversaciones };
+// Con quién puede iniciar conversación quien no es administrador
+async function getContactos(req, res, next) {
+  try {
+    const contactos = await prisma.user.findMany({
+      where: { role: 'ADMIN', isActive: true, id: { not: req.user.sub } },
+      select: { id: true, fullName: true, role: true },
+      orderBy: { fullName: 'asc' }
+    });
+    res.json(contactos);
+  } catch (e) { next(e); }
+}
+
+module.exports = { getContactos, getMensajes, postMensaje, marcarLeido, marcarTodosLeidos, getConversacion, getConversaciones };

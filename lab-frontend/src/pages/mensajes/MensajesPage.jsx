@@ -19,7 +19,7 @@ export default function MensajesPage() {
   useEffect(() => { loadConversaciones(); }, []);
 
   useEffect(() => {
-    if (showNuevaConv && isAdmin) loadUsuarios();
+    if (showNuevaConv) loadUsuarios();
   }, [showNuevaConv]);
 
   const loadConversaciones = async () => {
@@ -35,8 +35,9 @@ export default function MensajesPage() {
 
   const loadUsuarios = async () => {
     try {
-      const response = await userService.getAll();
-      const todos = Array.isArray(response.data) ? response.data : [];
+      // El analista solo puede escribir a administradores
+      const data = isAdmin ? (await userService.getAll()).data : await mensajeService.getContactos();
+      const todos = Array.isArray(data) ? data : [];
       const idsConConversacion = conversaciones.map(c => c.otroUser.id);
       setUsuarios(todos.filter(u => u.id !== user?.id && !idsConConversacion.includes(u.id)));
     } catch (error) {
@@ -87,18 +88,16 @@ export default function MensajesPage() {
             </p>
           </div>
         </div>
-        {isAdmin && (
-          <button
-            onClick={() => setShowNuevaConv(true)}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium text-white transition-all hover:shadow-md"
-            style={{ backgroundColor: '#009933' }}
-            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#00802b'}
-            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#009933'}
-          >
-            <Plus className="w-4 h-4" />
-            Nueva Conversación
-          </button>
-        )}
+        <button
+          onClick={() => setShowNuevaConv(true)}
+          className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium text-white transition-all hover:shadow-md"
+          style={{ backgroundColor: '#009933' }}
+          onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#00802b'}
+          onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#009933'}
+        >
+          <Plus className="w-4 h-4" />
+          Nueva Conversación
+        </button>
       </div>
 
       {/* Estadísticas rápidas */}
@@ -158,11 +157,11 @@ export default function MensajesPage() {
               {busqueda ? 'No se encontraron conversaciones' : 'No hay conversaciones aún'}
             </p>
             <p className="text-sm mt-1" style={{ color: '#666666' }}>
-              {isAdmin && !busqueda 
-                ? 'Inicia una nueva conversación con tus compañeros' 
-                : busqueda 
-                  ? 'Intenta con otros términos de búsqueda'
-                  : 'Cuando tengas mensajes, aparecerán aquí'}
+              {busqueda
+                ? 'Intenta con otros términos de búsqueda'
+                : isAdmin
+                  ? 'Inicia una nueva conversación con tus compañeros'
+                  : 'Inicia una conversación con el administrador'}
             </p>
           </div>
         ) : (

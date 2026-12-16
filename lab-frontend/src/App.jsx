@@ -160,8 +160,8 @@ function App() {
         {/* Producción - ambos roles pueden ver */}
         <Route path="production" element={<SoloAdmin><ProductionKanban /></SoloAdmin>} />
         <Route path="samples/:id" element={<SampleDetail />} />
-        <Route path="documentos" element={<SoloAdmin><DocumentosPage /></SoloAdmin>} />
-        <Route path="mensajes" element={<SoloAdmin><MensajesPage /></SoloAdmin>} />
+        <Route path="documentos" element={<DocumentosPage />} />
+        <Route path="mensajes" element={<MensajesPage />} />
 
         {/* Reportes (placeholder) */}
         <Route path="reports" element={<SoloAdmin><ReportsPage /></SoloAdmin>} />
