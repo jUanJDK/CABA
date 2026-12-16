@@ -10,14 +10,19 @@ import {
   CheckCircle,
   Clock,
   FlaskConical,
+  QrCode,
+  Printer,
+  X,
 } from "lucide-react";
 import { sampleService } from "../../services/sampleService";
 import SampleAnalysesTable from "../../components/samples/SampleAnalysesTable";
 import ResultFormModal from "../../components/samples/ResultFormModal";
+import RegistrarConsumoModal from "../../components/inventario/RegistrarConsumoModal";
 import Button from "../../components/ui/Button";
 import Badge from "../../components/ui/Badge";
 import { formatDate } from "../../lib/utils";
 import Swal from "sweetalert2";
+import { QRCodeSVG } from "qrcode.react";
 import { useAuthStore } from "../../store/authStore";
 
 const statusLabels = {
@@ -43,6 +48,8 @@ export default function SampleDetail() {
   const [loading, setLoading] = useState(true);
   const [selectedAnalysis, setSelectedAnalysis] = useState(null);
   const [showResultModal, setShowResultModal] = useState(false);
+  const [showQR, setShowQR] = useState(false);
+  const [consumptionFor, setConsumptionFor] = useState(null);
   const { user } = useAuthStore();
 
   const loadSampleData = useCallback(async () => {
@@ -101,11 +108,20 @@ export default function SampleDetail() {
     }
   };
 
-  const handleRegisterResult = async (analysisId, resultData) => {
+  const handleRegisterResult = async (analysisId, resultData, usedReactives) => {
     try {
+      const analysis = selectedAnalysis;
+      // Para registrar consumos primero se quita la marca «no usó reactivos».
+      if (usedReactives === true && analysis?.noReactivesUsed) {
+        await sampleService.updateNoReactivesUsed(analysisId, false);
+      }
       await sampleService.registerResult(analysisId, resultData);
+      if (usedReactives === false) {
+        await sampleService.updateNoReactivesUsed(analysisId, true);
+      }
       setShowResultModal(false);
       setSelectedAnalysis(null);
+      if (usedReactives === true) setConsumptionFor(analysis);
       loadSampleData();
     } catch {
       await Swal.fire({
@@ -152,6 +168,43 @@ export default function SampleDetail() {
         text: error.response?.data?.message || "No se pudo emitir el informe. Revisa los análisis y sus consumos.",
       });
     }
+  };
+
+  const handlePrintQR = () => {
+    const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    const qrCodeElement = document.getElementById("qr-code-svg");
+    const qrCodeHTML = qrCodeElement ? qrCodeElement.innerHTML : "";
+
+    const printWindow = window.open("", "_blank");
+    printWindow.document.write(`
+    <html>
+      <head>
+        <title>Etiqueta QR - ${escapeHtml(sample?.sampleCode)}</title>
+        <style>
+          body { font-family: 'Montserrat', Arial, sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+          .qr-container { text-align: center; padding: 20px; border: 2px dashed #E5E5E5; border-radius: 12px; max-width: 300px; }
+          .lab-name { font-size: 12px; color: #666666; margin-bottom: 4px; }
+          .sample-code { font-size: 24px; font-weight: bold; margin: 8px 0; color: #009933; }
+          .sample-name { font-size: 14px; color: #333333; margin-bottom: 16px; }
+          .qr-code { margin: 16px 0; }
+          .date { font-size: 10px; color: #999999; margin-top: 16px; }
+        </style>
+      </head>
+      <body>
+        <div class="qr-container">
+          <div class="lab-name">CABA UTM</div>
+          <div class="sample-code">${escapeHtml(sample?.sampleCode)}</div>
+          <div class="sample-name">${escapeHtml(sample?.sampleName)}</div>
+          <div class="qr-code">${qrCodeHTML}</div>
+          <div class="date">${formatDate(sample?.receivedAt)}</div>
+        </div>
+      </body>
+    </html>
+  `);
+    printWindow.document.close();
+    printWindow.focus();
+    printWindow.print();
+    printWindow.close();
   };
 
   if (loading) {
@@ -201,6 +254,8 @@ export default function SampleDetail() {
       </div>
     );
   }
+
+  const sampleUrl = `${window.location.origin}/seguimiento/${sample.sampleCode}?k=${sample.trackingKey}`;
 
   const StatusIcon = statusIcons[sample.status] || Package;
   const allAnalysesDone = analyses.every((a) => a.status === "DONE");
@@ -280,6 +335,11 @@ export default function SampleDetail() {
                 sample.status?.replace(/_/g, " ") ||
                 "Sin estado"}
             </Badge>
+
+            <Button variant="secondary" onClick={() => setShowQR(true)} className="shadow-sm">
+              <QrCode className="w-4 h-4 mr-2" />
+              <span className="hidden sm:inline">Ver QR</span>
+            </Button>
 
             {canEmitReport && user.role === "ADMIN" && (
               <div className="flex flex-col items-end gap-1">
@@ -536,6 +596,138 @@ export default function SampleDetail() {
         />
       </div>
 
+      <RegistrarConsumoModal
+        isOpen={Boolean(consumptionFor)}
+        onClose={() => { setConsumptionFor(null); loadSampleData(); }}
+        analysis={consumptionFor}
+        onSaved={() => { setConsumptionFor(null); loadSampleData(); }}
+      />
+
+      {/* Modal QR */}
+      {showQR && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full mx-auto overflow-hidden">
+            {/* Header del modal */}
+            <div
+              className="px-6 py-4 flex justify-between items-center"
+              style={{ backgroundColor: "#009933" }}
+            >
+              <div className="flex items-center gap-3">
+                <div className="bg-white/20 rounded-lg p-2">
+                  <QrCode className="w-5 h-5 text-white" />
+                </div>
+                <div>
+                  <h2
+                    className="text-lg font-semibold text-white"
+                    style={{ fontFamily: "'Trajan Pro Bold', serif" }}
+                  >
+                    Etiqueta de Muestra
+                  </h2>
+                  <p className="text-xs text-white/80">
+                    Escanear para ver detalles
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowQR(false)}
+                className="text-white/80 hover:text-white transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Contenido del modal */}
+            <div className="p-6">
+              <div
+                className="border-2 border-dashed rounded-xl p-6 text-center"
+                style={{ borderColor: "#E5E5E5", backgroundColor: "#F9F9F9" }}
+              >
+                <div className="mb-4">
+                  <p
+                    className="text-xs font-medium uppercase tracking-wider"
+                    style={{ color: "#666666" }}
+                  >
+                    CABA UTM
+                  </p>
+                  <p
+                    className="text-2xl font-bold mt-1 font-mono"
+                    style={{ color: "#009933" }}
+                  >
+                    {sample.sampleCode}
+                  </p>
+                  <p className="text-sm mt-1" style={{ color: "#666666" }}>
+                    {sample.sampleName || "Muestra sin nombre"}
+                  </p>
+                </div>
+
+                <div className="flex justify-center mb-4" id="qr-code-svg">
+                  <div className="bg-white p-3 rounded-xl shadow-sm">
+                    <QRCodeSVG
+                      value={sampleUrl}
+                      size={200}
+                      level="H"
+                      includeMargin={true}
+                    />
+                  </div>
+                </div>
+
+                <div
+                  className="flex items-center justify-center gap-2 text-xs"
+                  style={{ color: "#666666" }}
+                >
+                  <Calendar className="w-3 h-3" />
+                  <span>{formatDate(sample.receivedAt)}</span>
+                </div>
+
+                {/* Información adicional */}
+                <div
+                  className="mt-4 pt-4 border-t grid grid-cols-2 gap-2 text-xs"
+                  style={{ borderColor: "#E5E5E5" }}
+                >
+                  <div>
+                    <p className="text-gray-500">Solicitud</p>
+                    <p
+                      className="font-medium font-mono"
+                      style={{ color: "#009933" }}
+                    >
+                      {sample.requestNumber || "N/A"}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-gray-500">Cliente</p>
+                    <p
+                      className="font-medium truncate"
+                      style={{ color: "#333333" }}
+                    >
+                      {sample.clientName || "N/A"}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Botones de acción */}
+              <div className="flex gap-3 mt-6">
+                <Button
+                  variant="secondary"
+                  className="flex-1"
+                  onClick={() => setShowQR(false)}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  className="flex-1"
+                  onClick={handlePrintQR}
+                  style={{ backgroundColor: "#009933" }}
+                >
+                  <Printer className="w-4 h-4 mr-2" />
+                  Imprimir
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Modal de resultado */}
       {selectedAnalysis && (
         <ResultFormModal
@@ -546,6 +738,7 @@ export default function SampleDetail() {
           }}
           analysis={selectedAnalysis}
           onSave={handleRegisterResult}
+          askReactives={selectedAnalysis.assignedToId ? selectedAnalysis.assignedToId === user?.id : user?.role === "ADMIN"}
         />
       )}
 

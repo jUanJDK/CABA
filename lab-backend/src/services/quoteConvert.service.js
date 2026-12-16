@@ -1,5 +1,6 @@
 const { prisma } = require("../db/prisma");
 const { assertConvertible } = require("./quoteStatus");
+const { requestFieldsFromSubmission, requestFieldsFromClient } = require("./flowLinks");
 
 function nextRequestNumber() {
   // Simple por ahora. Si ya tienes correlativo real, reemplázalo.
@@ -61,6 +62,7 @@ async function convertQuoteToRequest(quoteId, { samples }, userId) {
     const quote = await tx.quote.findUnique({
       where: { id: numericId },
       include: {
+        client: true,
         items: {
           include: { service: true },
         },
@@ -84,15 +86,28 @@ async function convertQuoteToRequest(quoteId, { samples }, userId) {
       throw err;
     }
 
+    const submission = await tx.externalRequestSubmission.findUnique({ where: { quoteId: quote.id } });
+    // La muestra se recibe en este momento; la fecha es la local del laboratorio.
+    const now = new Date();
+    const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+
     // 2) Crear Request (Solicitud)
     const request = await tx.request.create({
       data: {
+        ...(submission ? requestFieldsFromSubmission(submission) : requestFieldsFromClient(quote.client)),
+        fechaRecepcion: today,
+        receptadoPorId: userId,
+        numeroMuestras: samples.length,
         requestNumber: nextRequestNumber(),
         clientId: quote.clientId,
         quoteId: quote.id,
         status: "OPEN",
       },
     });
+    if (submission && !submission.requestId) {
+      await tx.externalRequestSubmission.update({ where: { id: submission.id }, data: { requestId: request.id } });
+    }
+
     // Validar que no se excedan las cantidades cotizadas
     const serviceCount = {};
     for (const sample of samples) {
@@ -124,6 +139,8 @@ async function convertQuoteToRequest(quoteId, { samples }, userId) {
           sampleName: s.sampleName || `Muestra ${i + 1}`,
           objetivoAnalisis: s.objetivoAnalisis || null,
           cantidadRecibida: s.cantidadRecibida || null,
+          lote: s.lote || null,
+          fechaElaboracion: s.fechaElaboracion ? new Date(`${String(s.fechaElaboracion).slice(0, 10)}T00:00:00.000Z`) : null,
           receivedAt: new Date(),
           status: "EN_COLA",
         },

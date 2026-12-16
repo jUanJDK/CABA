@@ -45,6 +45,11 @@ export default function SampleAnalysesTable({
   const [updatingNoReactives, setUpdatingNoReactives] = useState(null);
   const { user } = useAuthStore();
   const isAdmin = user?.role === "ADMIN";
+  // Responde sobre reactivos el analista asignado; ADMIN solo si el análisis no tiene analista.
+  const answersReactives = (analysis) =>
+    analysis.assignedToId ? analysis.assignedToId === user?.id : isAdmin;
+  const hasConsumption = (analysis) =>
+    (analysis.movimientosReactivos || []).some((movement) => movement.tipo === "CONSUMO");
 
   const toggleNoReactivesUsed = async (analysis, value) => {
     setUpdatingNoReactives(analysis.id);
@@ -202,7 +207,7 @@ export default function SampleAnalysesTable({
                 <td className="px-6 py-4 whitespace-nowrap text-right">
                   {!readOnly && (
                     <div className="flex justify-end gap-2">
-                      {(isAdmin || (user?.role === "ANALYST" && analysis.assignedToId === user.id)) && (
+                      {answersReactives(analysis) ? (
                         <label className="flex max-w-48 items-center gap-2 text-left text-xs text-gray-700">
                           <input
                             type="checkbox"
@@ -214,6 +219,12 @@ export default function SampleAnalysesTable({
                           />
                           <span>Este análisis no usó reactivos</span>
                         </label>
+                      ) : (
+                        <span className="text-xs self-center" style={{ color: analysis.noReactivesUsed || hasConsumption(analysis) ? "#666666" : "#996600" }}>
+                          {analysis.noReactivesUsed
+                            ? "No usó reactivos"
+                            : hasConsumption(analysis) ? "Usó reactivos (ver detalle)" : "Reactivos sin responder"}
+                        </span>
                       )}
                       {isAdmin && !analysis.result && (
                         <button
@@ -326,7 +337,7 @@ export default function SampleAnalysesTable({
                           <FileText className="w-4 h-4" />
                         </button>
                       )}
-                      {analysis.status === "DONE" && !analysis.noReactivesUsed && (!analysis.assignedToId || !isAdmin) &&  (
+                      {analysis.status === "DONE" && !analysis.noReactivesUsed && answersReactives(analysis) && (
                         <button
                           onClick={() => {
                             setAnalysisParaConsumo(analysis);

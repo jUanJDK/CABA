@@ -2,7 +2,7 @@ const { prisma } = require("../db/prisma");
 const { generateSampleCode: generateLabSampleCode } = require("./quoteConvert.service");
 const { RELEASED_SAMPLE_STATUSES, isReleased, assertReleased } = require("./sampleVisibility");
 const { assertActiveClient } = require("./clientState");
-const { assertSubmissionAllows, assertRequestQuotable, lockSubmission } = require("./flowLinks");
+const { assertSubmissionAllows, requestFieldsFromSubmission, assertRequestQuotable, lockSubmission } = require("./flowLinks");
 
 function pad(n, len = 4) {
   return String(n).padStart(len, "0");
@@ -163,8 +163,10 @@ async function createDirectRequest(data, createdById) {
   const sampleStatus = waiting ? "EN_ESPERA" : "EN_COLA";
 
   return prisma.$transaction(async (tx) => {
+    let submission = null;
     if (data.externalSubmissionId) {
-      assertSubmissionAllows("request", await lockSubmission(tx, data.externalSubmissionId), data.clientId);
+      submission = await lockSubmission(tx, data.externalSubmissionId);
+      assertSubmissionAllows("request", submission, data.clientId);
     }
 
     const client = await tx.client.findUnique({ where: { id: data.clientId } });
@@ -229,6 +231,15 @@ async function createDirectRequest(data, createdById) {
         solicitanteCanton: data.solicitanteCanton || null,
         solicitanteTelefono: client.phone,
         solicitanteCorreo: client.email,
+        // Con envío del formulario, mandan los datos que el cliente escribió ahí.
+        ...(submission ? {
+          solicitanteNombre: submission.requesterName,
+          solicitanteCedula: submission.cedulaRuc,
+          solicitanteDireccion: submission.address,
+          solicitanteCiudad: submission.city,
+          solicitanteTelefono: submission.phone,
+          solicitanteCorreo: submission.email,
+        } : {}),
         temaInvestigacion: data.temaInvestigacion || null,
         tutor: data.tutor || null,
         conservacion: data.conservacion,

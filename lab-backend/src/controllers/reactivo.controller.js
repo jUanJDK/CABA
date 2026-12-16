@@ -216,7 +216,12 @@ async function postMovimiento(req, res, next) {
           throw error;
         }
         const sampleRows = await tx.$queryRaw`SELECT "id", "status" FROM "Sample" WHERE "id" = ${foundAnalysis.sampleId} FOR UPDATE`;
-        const analysisRows = await tx.$queryRaw`SELECT "id", "noReactivesUsed" FROM "SampleService" WHERE "id" = ${sampleServiceId} FOR UPDATE`;
+        const analysisRows = await tx.$queryRaw`SELECT "id", "noReactivesUsed", "assignedToId" FROM "SampleService" WHERE "id" = ${sampleServiceId} FOR UPDATE`;
+        if (analysisRows[0]?.assignedToId && analysisRows[0].assignedToId !== userId) {
+          const error = new Error('Solo el analista asignado registra los reactivos de este análisis.');
+          error.statusCode = 403;
+          throw error;
+        }
         assertReleased(sampleRows[0]?.status);
         if (sampleRows[0]?.status === 'TERMINADO') {
           const error = new Error('La muestra está terminada; no se pueden registrar más consumos.');

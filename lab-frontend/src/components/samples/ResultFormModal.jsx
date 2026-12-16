@@ -5,7 +5,7 @@ import Button from "../ui/Button";
 import Input from "../ui/Input";
 import Swal from "sweetalert2";
 
-export default function ResultFormModal({ isOpen, onClose, analysis, onSave }) {
+export default function ResultFormModal({ isOpen, onClose, analysis, onSave, askReactives = false }) {
   const [formData, setFormData] = useState({
     resultText: "",
     resultNumber: "",
@@ -17,6 +17,9 @@ export default function ResultFormModal({ isOpen, onClose, analysis, onSave }) {
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState({});
   const [archivos, setArchivos] = useState([]);
+  const hasConsumption = (analysis?.movimientosReactivos || []).some((m) => m.tipo === "CONSUMO");
+  const needsAnswer = askReactives && !hasConsumption;
+  const [usedReactives, setUsedReactives] = useState(analysis?.noReactivesUsed ? "no" : "");
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -39,6 +42,10 @@ export default function ResultFormModal({ isOpen, onClose, analysis, onSave }) {
     if (!formData.resultText && !formData.resultNumber) {
       newErrors.result =
         "Debes ingresar al menos un resultado (texto o numérico)";
+    }
+
+    if (needsAnswer && !usedReactives) {
+      newErrors.reactives = "Indica si usaste reactivos";
     }
 
     return newErrors;
@@ -67,7 +74,7 @@ export default function ResultFormModal({ isOpen, onClose, analysis, onSave }) {
         data.append('archivos', file);
       });
 
-      await onSave(analysis.id, data);
+      await onSave(analysis.id, data, needsAnswer ? usedReactives === "yes" : null);
 
       await Swal.fire({
         icon: 'success',
@@ -111,7 +118,7 @@ export default function ResultFormModal({ isOpen, onClose, analysis, onSave }) {
             className="font-semibold"
             style={{ color: "#009933", fontFamily: "'Montserrat', sans-serif" }}
           >
-            {analysis?.serviceName}
+            {analysis?.service?.name}
           </p>
         </div>
 
@@ -368,6 +375,21 @@ export default function ResultFormModal({ isOpen, onClose, analysis, onSave }) {
             )}
           </div>
         </div>
+
+        {needsAnswer && (
+          <fieldset className="rounded-xl p-4" style={{ border: "1px solid #E5E5E5" }}>
+            <legend className="px-1 text-sm font-medium" style={{ color: "#333333" }}>¿Usaste reactivos en este análisis? *</legend>
+            <div className="flex gap-6 text-sm">
+              {[["yes", "Sí, los registro ahora"], ["no", "No usé reactivos"]].map(([value, label]) => (
+                <label key={value} className="flex items-center gap-2 cursor-pointer">
+                  <input type="radio" name="usedReactives" value={value} checked={usedReactives === value} onChange={() => setUsedReactives(value)} className="accent-green-700" />
+                  {label}
+                </label>
+              ))}
+            </div>
+            {errors.reactives && <p className="mt-2 text-sm" style={{ color: "#DC2626" }}>{errors.reactives}</p>}
+          </fieldset>
+        )}
 
         {/* Botones de acción */}
         <div

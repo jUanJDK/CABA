@@ -16,6 +16,7 @@ const adaptQuoteFromBackend = (backendQuote) => {
     validUntil: backendQuote.validUntil,
     status: backendQuote.status || 'DRAFT',
     createdAt: backendQuote.createdAt,
+    externalSubmission: backendQuote.externalSubmission ?? null,
     items: (backendQuote.items || []).map(item => ({
       id: item.id,
       serviceId: item.serviceId,

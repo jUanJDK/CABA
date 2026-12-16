@@ -4,6 +4,7 @@ const { listSamplesByStatus, getSampleById, getKanbanSamples } = require("../ser
 const {listSampleServices, updateSampleServiceStatus, upsertResult, asignarAnalista} = require("../services/sampleService.service");
 const { setNoReactivesUsed } = require('../services/sampleService.service');
 const { RELEASED_SAMPLE_STATUSES, assertReleased } = require('../services/sampleVisibility');
+const { trackingKey } = require('../services/trackingKey');
 const { upload } = require("../middlewares/upload.middleware");
 
 
@@ -31,9 +32,10 @@ async function getSample(req, res, next) {
         ...data,
         requestNumber: data.request?.requestNumber,
         clientName: data.request?.client?.name,
+        trackingKey: trackingKey(data.sampleCode),
       });
     }
-    res.json(data);
+    res.json({ ...data, trackingKey: trackingKey(data.sampleCode) });
   } catch (e) { next(e); }
 }
 
@@ -81,6 +83,10 @@ async function patchNoReactivesUsed(req, res, next) {
   try {
     const parsed = z.object({ noReactivesUsed: z.boolean() }).strict().safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ message: 'Indica si este análisis no usó reactivos.' });
+    const { assignedToId } = req.sampleServiceAccess;
+    if (assignedToId && assignedToId !== req.user?.sub) {
+      return res.status(403).json({ message: 'Solo el analista asignado responde sobre los reactivos de este análisis.' });
+    }
     const updated = await setNoReactivesUsed(req.params.id, parsed.data.noReactivesUsed, req.user?.sub);
     res.json(updated);
   } catch (error) { next(error); }

@@ -1,6 +1,6 @@
 // pages/public/SeguimientoPage.jsx
 import { useState, useEffect } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import {
   CheckCircle,
   Clock,
@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 
 const STATUS_LABELS = {
+  EN_ESPERA: { label: "En espera", color: "#996600", bg: "#FFF9E8", step: 1 },
   EN_COLA: { label: "En Cola", color: "#666666", bg: "#F5F5F5", step: 1 },
   EN_PROCESO: { label: "En Proceso", color: "#996600", bg: "#FFF9E8", step: 2 },
   LISTO_PARA_INFORME: {
@@ -44,6 +45,8 @@ const STEPS = [
 
 export default function SeguimientoPage() {
   const { sampleCode } = useParams();
+  const [searchParams] = useSearchParams();
+  const key = searchParams.get("k") || "";
   const [sample, setSample] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -54,7 +57,7 @@ export default function SeguimientoPage() {
     const load = async () => {
       try {
         const apiUrl = import.meta.env.VITE_API_URL || "/api";
-        const response = await fetch(`${apiUrl}/public/samples/${sampleCode}`);
+        const response = await fetch(`${apiUrl}/public/samples/${encodeURIComponent(sampleCode)}?k=${encodeURIComponent(key)}`);
 
         if (response.status === 404) {
           setError("No se encontró la muestra");
@@ -78,7 +81,7 @@ export default function SeguimientoPage() {
 
     const interval = setInterval(load, 30000);
     return () => clearInterval(interval);
-  }, [sampleCode]);
+  }, [sampleCode, key]);
 
   const statusInfo = sample
     ? STATUS_LABELS[sample.status] || STATUS_LABELS.EN_COLA

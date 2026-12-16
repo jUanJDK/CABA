@@ -19,6 +19,7 @@ import RequestsList from "./pages/requests/RequestsList";
 import RequestDetail from "./pages/requests/RequestDetail";
 import NewRequest from "./pages/requests/NewRequest";
 import PublicRequest, { PublicRequestConfirmation } from "./pages/requests/PublicRequest";
+import SeguimientoPage from './pages/public/SeguimientoPage';
 import ExternalRequestsInbox from "./pages/requests/ExternalRequestsInbox";
 
 // Módulo Producción
@@ -104,6 +105,7 @@ function App() {
     <Routes>
       {/* Ruta pública */}
       <Route path="/login" element={<Login />} />
+      <Route path="/seguimiento/:sampleCode" element={<SeguimientoPage />} />
       <Route path="/solicitud-publica" element={<PublicRequest />} />
       <Route path="/solicitud-publica/confirmacion" element={<PublicRequestConfirmation />} />
 

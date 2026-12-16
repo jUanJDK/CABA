@@ -160,11 +160,13 @@ async function linkSubmissionClient(id, existingClientId) {
     assertSubmissionApproved(submission);
     if (submission.clientId) throw ruleError('Este envío ya tiene un cliente.');
 
-    const { matches } = await findClientsByIdentification(tx, submission.cedulaRuc);
+    const { matches, related } = await findClientsByIdentification(tx, submission.cedulaRuc);
     let client;
     let warnings = [];
-    if (matches.length) {
-      client = matches.find((match) => match.id === existingClientId);
+    // Un RUC de persona natural contiene la cédula: ADMIN puede confirmar que es el mismo cliente.
+    const confirmed = [...matches, ...related].find((match) => match.id === existingClientId);
+    if (confirmed || matches.length) {
+      client = confirmed;
       if (!client) throw ruleError('Ya existe un cliente con esa identificación. Confirma cuál corresponde al envío.');
       if (!client.isActive) throw ruleError('Ese cliente está desactivado y no se puede usar.');
     } else {

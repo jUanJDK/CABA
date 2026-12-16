@@ -1,8 +1,14 @@
 const { prisma } = require("../db/prisma");
+const { isValidTrackingKey } = require("../services/trackingKey");
 
 async function getSamplePublic(req, res, next) {
   try {
     const { sampleCode } = req.params;
+
+    // Mismo mensaje que una muestra inexistente, para no revelar qué códigos existen.
+    if (!isValidTrackingKey(sampleCode, req.query.k)) {
+      return res.status(404).json({ message: 'Muestra no encontrada' });
+    }
 
     const sample = await prisma.sample.findUnique({
       where: { sampleCode },

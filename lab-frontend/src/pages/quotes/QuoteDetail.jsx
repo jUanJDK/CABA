@@ -259,7 +259,7 @@ export default function QuoteDetail() {
                 <span>$${quote.subtotal?.toLocaleString("es-CL")}</span>
               </div>
               <div class="totals-row">
-                <span>IVA (${quote.ivaPercent || 19}%)</span>
+                <span>IVA (${quote.ivaPercent ?? 0}%)</span>
                 <span>$${quote.ivaAmount?.toLocaleString("es-CL")}</span>
               </div>
               <div class="totals-row total">
@@ -711,7 +711,7 @@ export default function QuoteDetail() {
               </div>
               <div className="flex justify-between text-sm">
                 <span style={{ color: "#666666" }}>
-                  IVA ({quote.ivaPercent || 19}%)
+                  IVA ({quote.ivaPercent ?? 0}%)
                 </span>
                 <span
                   className="font-medium font-mono"
@@ -748,6 +748,7 @@ export default function QuoteDetail() {
         onConfirm={handleConvert}
         loading={converting}
         quoteItems={quote.items ?? []}
+        submission={quote.externalSubmission}
       />
     </div>
   );

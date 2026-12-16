@@ -63,7 +63,14 @@ export default function SubmissionActions({ submission, onChanged }) {
       {!client && match && match.matches.length === 0 && (
         <div className="space-y-2">
           <p className="text-sm text-gray-700">No hay un cliente con la cédula {submission.cedulaRuc}. Se creará <b>{submission.requesterName}</b> con los datos del envío.</p>
-          {match.related.map((other) => <p key={other.id} className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Posible RUC de persona natural: coincide con «{other.name}» ({other.cedula}). Revisa que no sea el mismo cliente.</p>)}
+          {match.related.map((other) => (
+            <div key={other.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+              <span>Cédula y RUC de la misma persona: coincide con <b>{other.name}</b> ({other.cedula}). Sus datos no se modificarán.</span>
+              {other.isActive
+                ? <button type="button" className={primary} disabled={busy} onClick={() => confirmClient(other.id)}>Usar este cliente</button>
+                : <span className="text-red-700">Cliente desactivado: no se puede usar.</span>}
+            </div>
+          ))}
           <div className="flex gap-2">
             <button type="button" className={primary} disabled={busy} onClick={() => confirmClient()}>Crear cliente nuevo</button>
             <button type="button" className={secondary} disabled={busy} onClick={() => setMatch(null)}>Cancelar</button>

@@ -72,6 +72,7 @@ const corsOptions = {
 app.use(cors(corsOptions));
 // Este router debe preceder al parser global para imponer un límite propio al formulario externo.
 app.use('/public/requests', publicExternalRequestRoutes);
+app.use('/public', require('./routes/public.routes'));
 app.use(express.json());
 
 app.use(

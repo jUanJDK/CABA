@@ -154,6 +154,15 @@ async function getQuoteById(id) {
       items: {
         include: { service: true },
       },
+      externalSubmission: {
+        select: {
+          reference: true,
+          samples: {
+            orderBy: { createdAt: 'asc' },
+            select: { sampleName: true, lote: true, fechaElaboracion: true, analyses: { select: { serviceId: true } } },
+          },
+        },
+      },
     },
   });
 }

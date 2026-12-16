@@ -14,21 +14,33 @@ import Modal from "../ui/Modal";
 import Button from "../ui/Button";
 import Input from "../ui/Input";
 
+// Las muestras del formulario público llegan ya llenas; los análisis se limitan a lo cotizado.
+function samplesFromSubmission(submission, quoteItems) {
+  const empty = { sampleName: "", lote: "", fechaElaboracion: "", objetivoAnalisis: "", cantidadRecibida: "", serviceIds: [] };
+  if (!submission?.samples?.length) return [empty];
+  const available = new Map(quoteItems.map((item) => [item.serviceId, item.quantity]));
+  return submission.samples.map((sample) => ({
+    ...empty,
+    sampleName: sample.sampleName || "",
+    lote: sample.lote || "",
+    fechaElaboracion: sample.fechaElaboracion?.slice(0, 10) || "",
+    serviceIds: sample.analyses.map((analysis) => analysis.serviceId).filter((serviceId) => {
+      const left = available.get(serviceId) || 0;
+      if (left > 0) available.set(serviceId, left - 1);
+      return left > 0;
+    }),
+  }));
+}
+
 export default function ConvertToRequestModal({
   isOpen,
   onClose,
   onConfirm,
   loading,
   quoteItems = [],
+  submission = null,
 }) {
-  const [samples, setSamples] = useState([
-    {
-      sampleName: "",
-      objetivoAnalisis: "",
-      cantidadRecibida: "",
-      serviceIds: [],
-    },
-  ]);
+  const [samples, setSamples] = useState(() => samplesFromSubmission(submission, quoteItems));
 
   const [expandedSamples, setExpandedSamples] = useState([0]);
 
@@ -38,6 +50,8 @@ export default function ConvertToRequestModal({
       ...samples,
       {
         sampleName: "",
+        lote: "",
+        fechaElaboracion: "",
         objetivoAnalisis: "",
         cantidadRecibida: "",
         serviceIds: [],
@@ -184,6 +198,12 @@ export default function ConvertToRequestModal({
           </div>
         </div>
 
+        {submission && (
+          <p className="rounded-xl border p-3 text-sm" style={{ backgroundColor: "#FFF9E8", borderColor: "#FFCC3380", color: "#996600" }}>
+            Muestras, lotes, fechas y análisis cargados del formulario <b>{submission.reference}</b>. Revísalos antes de confirmar; los datos del solicitante se copian solos a la solicitud.
+          </p>
+        )}
+
         {/* Lista de muestras */}
         <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-transparent">
           {samples.map((sample, sampleIndex) => {
@@ -322,6 +342,24 @@ export default function ConvertToRequestModal({
                         updateSample(sampleIndex, "sampleName", e.target.value)
                       }
                     />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        placeholder="Lote (opcional)"
+                        value={sample.lote}
+                        onChange={(e) => updateSample(sampleIndex, "lote", e.target.value)}
+                      />
+                      <label className="flex items-center gap-2 text-xs text-gray-600">
+                        Fecha de elaboración
+                        <input
+                          type="date"
+                          value={sample.fechaElaboracion}
+                          onChange={(e) => updateSample(sampleIndex, "fechaElaboracion", e.target.value)}
+                          className="flex-1 rounded-lg border px-3 py-2 text-sm"
+                          style={{ borderColor: "#E5E5E5" }}
+                        />
+                      </label>
+                    </div>
 
                     <Input
                       placeholder="Objetivo del análisis (opcional)"

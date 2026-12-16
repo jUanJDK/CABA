@@ -11,6 +11,7 @@ const adaptSampleFromBackend = (backendSample) => {
     status: backendSample.status,
     receivedAt: backendSample.receivedAt,
     requestId: backendSample.requestId,
+    trackingKey: backendSample.trackingKey,
 
     clientName:
       typeof backendSample.clientName === "string"

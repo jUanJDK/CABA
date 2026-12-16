@@ -65,7 +65,51 @@ async function releaseWaitingRequest(tx, requestId, userId) {
   }
 }
 
+// Sin formulario, la solicitud guarda una copia de la ficha tal como está hoy,
+// para que editar al cliente después no cambie documentos ya creados.
+function requestFieldsFromClient(client) {
+  return {
+    solicitanteNombre: client.name,
+    solicitanteCedula: client.cedula,
+    solicitanteDireccion: client.address,
+    solicitanteCiudad: client.city,
+    solicitanteTelefono: client.phone,
+    solicitanteCorreo: client.email,
+  };
+}
+
+// Todo lo que el cliente escribió en el formulario pasa a la solicitud. Se usa lo que
+// escribió en ese envío aunque su ficha de cliente tenga datos anteriores.
+function requestFieldsFromSubmission(s) {
+  return {
+    solicitanteNombre: s.requesterName,
+    solicitanteCedula: s.cedulaRuc,
+    solicitanteDireccion: s.address,
+    solicitanteCiudad: s.city,
+    solicitanteProvincia: s.province,
+    solicitanteCanton: s.canton,
+    solicitanteTelefono: s.phone,
+    solicitanteCorreo: s.email,
+    temaInvestigacion: s.researchTopic,
+    tutor: s.tutor,
+    conservacion: s.conservation,
+    procedenciaProvincia: s.sampleProvince,
+    procedenciaCanton: s.sampleCanton,
+    procedenciaParroquia: s.sampleParish,
+    responsableToma: s.sampleCollectedBy,
+    fechaToma: s.sampleCollectedAt,
+    tipoMuestra: s.sampleType,
+    envase: s.container,
+    cantidadPorEnvase: s.quantityPerContainer,
+    observaciones: s.observations,
+    entregadoPorNombre: s.deliveredByName,
+    entregadoPorCedula: s.deliveredByCedula,
+  };
+}
+
 module.exports = {
+  requestFieldsFromClient,
+  requestFieldsFromSubmission,
   releaseWaitingRequest,
   ruleError,
   assertSubmissionApproved,
