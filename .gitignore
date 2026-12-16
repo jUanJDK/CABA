@@ -8,3 +8,9 @@ build/
 
 # Herramientas de agentes
 .omc/
+
+# Notas de trabajo y datos que no se publican
+AGENTS.md
+*.xlsx
+lab-backend/prisma/data/
+lab-backend/examples/
