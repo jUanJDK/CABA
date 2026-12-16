@@ -412,7 +412,31 @@ export default function SampleAnalysesTable({
                         </h4>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-                        {analysis.result.resultText && (
+                        {analysis.result.readings && (
+                          <table className="sm:col-span-2 w-full text-sm bg-white text-center">
+                            <thead>
+                              <tr style={{ color: "#666666" }}>
+                                <th className="p-2 text-left">{analysis.result.unit || "Lectura"}</th>
+                                {[1, 2, 3].map((n) => <th key={n} className="p-2">{n}</th>)}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {[["dry", "Base seca"], ["wet", "Base húmeda"]]
+                                .filter(([key]) => analysis.result.readings[key]?.some(Boolean))
+                                .map(([key, label]) => (
+                                  <tr key={key} className="border-t" style={{ borderColor: "#E5E5E5" }}>
+                                    <th className="p-2 text-left font-medium">{label}</th>
+                                    {analysis.result.readings[key].map((cell, i) => (
+                                      <td key={i} className="p-2">
+                                        {cell?.n && cell?.t ? `${cell.n.replace(".", ",")} (${cell.t})` : cell?.n?.replace(".", ",") || cell?.t || "—"}
+                                      </td>
+                                    ))}
+                                  </tr>
+                                ))}
+                            </tbody>
+                          </table>
+                        )}
+                        {!analysis.result.readings && analysis.result.resultText && (
                           <div
                             className="p-3 rounded-lg"
                             style={{
@@ -434,7 +458,7 @@ export default function SampleAnalysesTable({
                             </p>
                           </div>
                         )}
-                        {analysis.result.resultNumber && (
+                        {!analysis.result.readings && analysis.result.resultNumber && (
                           <div
                             className="p-3 rounded-lg"
                             style={{

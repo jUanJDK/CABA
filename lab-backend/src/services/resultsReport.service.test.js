@@ -20,13 +20,28 @@ test('buildTables agrupa por servicio, una fila por muestra y columna por repeti
 });
 
 test('buildTables separa el segundo resultado en su propia tabla', () => {
-  const mk = (repeticion) => ({ serviceId: 'x', repeticion, service: { name: 'FDN', method: 'AOAC' },
+  const mk = (repeticion) => ({ serviceId: 'x', repeticion, method: 'AOAC', service: { name: 'FDN' },
     result: { resultNumber: '77', unit: '% base seca', resultNumber2: '16', unit2: '% base húmeda' } });
   const tables = buildTables([{ id: 1, sampleName: 'T0', services: [mk(1), mk(2)] }]);
   assert.deepEqual(tables.map((t) => [t.unit, t.method, t.rows[0].values]), [
     ['% base seca', 'AOAC', ['77,0000', '77,0000']],
     ['% base húmeda', 'AOAC', ['16,0000', '16,0000']],
   ]);
+});
+
+test('buildTables reparte las lecturas en columnas y muestra número y texto', () => {
+  const analysis = { serviceId: 'x', repeticion: 1, service: { name: 'FDN' }, result: { unit: '%', resultNumber: '0.5',
+    readings: { dry: [{ n: '0.5', t: 'Negativo' }, null, { n: null, t: '< 0,01' }], wet: [{ n: '2' }, null, null] } } };
+  const tables = buildTables([{ id: 1, sampleName: 'T0', services: [analysis] }]);
+  assert.deepEqual(tables.map((t) => [t.unit, [...t.rows[0].values]]), [
+    ['% base seca', ['0,5000 (Negativo)', '', '< 0,01']],
+    ['% base húmeda', ['2,0000', '', '']],
+  ]);
+});
+
+test('una unidad que no es porcentaje y sin base húmeda queda tal cual', () => {
+  const analysis = { serviceId: 'x', repeticion: 1, service: { name: 'S' }, result: { unit: 'ml', readings: { dry: [{ n: '1' }], wet: [] } } };
+  assert.equal(buildTables([{ id: 1, sampleName: 'T0', services: [analysis] }])[0].unit, 'ml');
 });
 
 test('fillBody repite el bloque por servicio y escapa XML', () => {

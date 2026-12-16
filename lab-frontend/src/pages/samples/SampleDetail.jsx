@@ -123,11 +123,11 @@ export default function SampleDetail() {
       setSelectedAnalysis(null);
       if (usedReactives === true) setConsumptionFor(analysis);
       loadSampleData();
-    } catch {
+    } catch (error) {
       await Swal.fire({
         icon: "error",
         title: "Error",
-        text: "No se pudo registrar el resultado.",
+        text: error.response?.data?.message || "No se pudo registrar el resultado.",
       });
     }
   };
@@ -738,6 +738,7 @@ export default function SampleDetail() {
           }}
           analysis={selectedAnalysis}
           onSave={handleRegisterResult}
+          canAddReadings={analyses.filter((a) => a.service?.id === selectedAnalysis.service?.id).length === 1}
           askReactives={selectedAnalysis.assignedToId ? selectedAnalysis.assignedToId === user?.id : user?.role === "ADMIN"}
         />
       )}
