@@ -1,0 +1,32 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { buildTables, fillBody, formatResult } = require('./resultsReport.service');
+
+test('formatResult usa coma decimal y cae al texto', () => {
+  assert.equal(formatResult({ resultNumber: '77.0152' }), '77,0152');
+  assert.equal(formatResult({ resultNumber: null, resultText: 'Ausente' }), 'Ausente');
+  assert.equal(formatResult(null), '');
+});
+
+test('buildTables agrupa por servicio, una fila por muestra y columna por repetición', () => {
+  const mk = (id, name, rows) => ({ id, sampleName: name, sampleCode: `C${id}`, services: rows });
+  const a = (serviceId, repeticion, n) => ({ serviceId, repeticion, service: { name: `S${serviceId}` }, result: { resultNumber: n, unit: '%' } });
+  const tables = buildTables([mk(1, 'T0', [a('x', 1, '1.5'), a('x', 2, '2.5')]), mk(2, 'T65', [a('x', 3, '3.5')])]);
+  assert.equal(tables.length, 1);
+  assert.deepEqual(tables[0].rows.map((r) => r.label), ['T0', 'T65']);
+  assert.deepEqual(tables[0].rows[0].values, ['1,5', '2,5']);
+  assert.equal(tables[0].rows[1].values[2], '3,5');
+});
+
+test('fillBody repite el bloque por servicio y escapa XML', () => {
+  const row = '<w:tr><w:tc><w:p><w:r><w:t>{{tratamiento}}</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>{{r1}}</w:t></w:r></w:p></w:tc></w:tr>';
+  const xml = `<w:body><w:p><w:r><w:t>{{servicio}}</w:t></w:r></w:p><w:tbl>${row}</w:tbl><w:sectPr/></w:body>`;
+  const out = fillBody(xml, [
+    { name: 'A&B', unit: '%', rows: [{ label: 'T0', values: ['1'] }, { label: 'T1', values: ['2'] }] },
+    { name: 'C', unit: '%', rows: [{ label: 'T0', values: ['3'] }] },
+  ]);
+  assert.equal((out.match(/<w:tbl>/g) || []).length, 2);
+  assert.ok(out.includes('A&amp;B'));
+  assert.equal((out.match(/<w:tr>/g) || []).length, 3);
+  assert.ok(!out.includes('{{'));
+});

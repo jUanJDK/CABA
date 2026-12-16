@@ -188,6 +188,8 @@ model ExternalRequestSubmission {
   @@index([reviewedById])
   @@index([clientId])
   @@index([email])
+  requestId             Int?     @unique
+  request               Request? @relation(fields: [requestId], references: [id], onDelete: SetNull)
 }
 
 model ExternalRequestSample {
@@ -274,6 +276,7 @@ model Request {
   @@index([quoteId])
   @@index([receptadoPorId])
   @@index([createdAt])
+  externalSubmission ExternalRequestSubmission?
 }
 
 model Sample {

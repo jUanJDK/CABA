@@ -5,11 +5,11 @@ const { requireSampleServiceAccess } = require('../middlewares/sampleServiceAcce
 const {
   getSamples,
   getSample,
-  patchSampleStatus,
   getSampleServices,
   updateServiceStatus,
   patchNoReactivesUsed,
   emitReport,
+  getReportPdf,
   postResult,
   getKanban,
   assignAnalista,
@@ -23,12 +23,12 @@ router.patch('/sample-services/:id/status', requireSampleServiceAccess, updateSe
 router.patch('/sample-services/:id/no-reactives-used', requireSampleServiceAccess, patchNoReactivesUsed);
 router.post('/sample-services/:id/result', requireSampleServiceAccess, upload.array('archivos', 10), postResult);
 router.post('/:id/emit-report', requireAdmin, emitReport);
+router.get('/:id/report-pdf', requireAdmin, getReportPdf);
 router.get('/kanban', requireAdmin, getKanban);
 router.get('/:id', getSample);
 
 // Después las genéricas con :id
 router.get('/', requireAdmin, getSamples);
-router.patch('/:id/status', requireAdmin, patchSampleStatus);
 router.get('/:id/services', getSampleServices);
 
 router.patch('/sample-services/:id/assign', requireAdmin, assignAnalista);

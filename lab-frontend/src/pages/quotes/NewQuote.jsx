@@ -1,14 +1,20 @@
 // pages/quotes/NewQuote.jsx
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { quoteService } from "../../services/quoteService";
 import { clientService } from "../../services/clientService";
 import { serviceService } from "../../services/serviceService";
+import { requestService } from "../../services/requestService";
+import { externalRequestService } from "../../services/externalRequestService";
 import QuoteForm from "../quotes/QuoteForm";
 import Swal from "sweetalert2";
 
 export default function NewQuote() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const submissionId = searchParams.get("submission");
+  const requestId = Number(searchParams.get("request")) || null;
+  const [origin, setOrigin] = useState(null);
   const [clients, setClients] = useState([]);
   const [services, setServices] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -33,18 +39,59 @@ export default function NewQuote() {
 
       setClients(clientsData.filter((client) => client.isActive));
       setServices(servicesData);
+      setOrigin(await loadOrigin(clientsData, servicesData));
 
     } catch (error) {
-      setError(error.message || "Error al cargar datos");
+      setError(error.response?.data?.message || error.message || "Error al cargar datos");
     } finally {
       setLoading(false);
     }
   };
 
+  // Precarga cliente y análisis cuando la cotización nace de un envío o solicitud.
+  const loadOrigin = async (clientsData, servicesData) => {
+    if (!submissionId && !requestId) return null;
+    let clientId;
+    let label;
+    let requested;
+    if (submissionId) {
+      const { data } = await externalRequestService.getById(submissionId);
+      clientId = data.client?.id;
+      label = `Envío externo ${data.reference}`;
+      const byId = new Map();
+      data.samples.flatMap((sample) => sample.analyses).forEach(({ service }) => {
+        const item = byId.get(service.id) ?? { serviceId: service.id, serviceName: service.name, quantity: 0 };
+        item.quantity += 1;
+        byId.set(service.id, item);
+      });
+      requested = [...byId.values()];
+    } else {
+      const { data } = await requestService.getQuoteDraft(requestId);
+      clientId = data.clientId;
+      label = `Solicitud ${data.requestNumber}`;
+      requested = data.items;
+    }
+    const activeIds = new Set(servicesData.map((service) => service.id));
+    const client = clientsData.find((item) => item.id === clientId);
+    return {
+      label,
+      initialData: {
+        clientId,
+        priceList: client?.email?.endsWith("@utm.edu.ec") ? "ESTUDIANTE" : "EXTERNO",
+        items: requested.filter((item) => activeIds.has(item.serviceId)),
+      },
+      removed: requested.filter((item) => !activeIds.has(item.serviceId)).map((item) => item.serviceName),
+    };
+  };
+
   const handleSubmit = async (formData) => {
     try {
       setError("");
-      const response = await quoteService.create(formData);
+      const response = await quoteService.create({
+        ...formData,
+        ...(submissionId ? { externalSubmissionId: submissionId } : {}),
+        ...(requestId ? { requestId } : {}),
+      });
       const newQuoteId = response.data?.id || response.id;
       if (newQuoteId) {
         await Swal.fire({
@@ -116,9 +163,18 @@ export default function NewQuote() {
         </div>
       )}
 
+      {origin && (
+        <div className="mb-4 rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+          Cotización de: <b>{origin.label}</b>. Revisa los análisis y el precio antes de guardar.
+          {origin.removed.length > 0 && <p className="mt-1 text-amber-800">Ya no están en el catálogo y no se cargaron: {origin.removed.join(", ")}.</p>}
+        </div>
+      )}
+
       {/* Formulario */}
       {!error && (
         <QuoteForm
+          initialData={origin?.initialData}
+          lockClient={Boolean(origin)}
           clients={clients}
           services={services}
           onSubmit={handleSubmit}

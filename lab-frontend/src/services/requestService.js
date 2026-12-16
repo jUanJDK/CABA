@@ -87,5 +87,7 @@ export const requestService = {
 
   create: async (data) => api.post('/requests', data),
 
+  getQuoteDraft: async (id) => api.get(`/requests/${id}/quote-draft`),
+
   downloadPdf: async (id) => api.get(`/requests/${id}/pdf`, { responseType: 'blob' }),
 };

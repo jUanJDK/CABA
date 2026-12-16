@@ -63,6 +63,10 @@ async function main() {
     return;
   }
 
+  if (password.length < 10) {
+    throw new Error("ADMIN_PASSWORD debe tener al menos 10 caracteres para crear el administrador");
+  }
+
   // Encriptar la contraseña
   const passwordHash = await bcrypt.hash(password, 10);
 

@@ -1,7 +1,6 @@
 const { prisma } = require("../db/prisma");
 const { z } = require('zod');
-const { changeStatusSchema } = require("../validators/sample.schema");
-const { listSamplesByStatus, getSampleById, changeSampleStatus, getKanbanSamples } = require("../services/request.service");
+const { listSamplesByStatus, getSampleById, getKanbanSamples } = require("../services/request.service");
 const {listSampleServices, updateSampleServiceStatus, upsertResult, asignarAnalista} = require("../services/sampleService.service");
 const { setNoReactivesUsed } = require('../services/sampleService.service');
 const { RELEASED_SAMPLE_STATUSES, assertReleased } = require('../services/sampleVisibility');
@@ -35,17 +34,6 @@ async function getSample(req, res, next) {
       });
     }
     res.json(data);
-  } catch (e) { next(e); }
-}
-
-async function patchSampleStatus(req, res, next) {
-  try {
-    if (req.body?.toStatus === 'TERMINADO') {
-      return res.status(400).json({ message: 'Una muestra solo puede pasar a TERMINADO mediante «Emitir informe».' });
-    }
-    const body = changeStatusSchema.parse(req.body);
-    const updated = await changeSampleStatus(req.params.id, body.toStatus, req.user.sub, body.note);
-    res.json(updated);
   } catch (e) { next(e); }
 }
 
@@ -207,6 +195,19 @@ async function emitReport(req, res, next) {
   }
 }
 
+async function getReportPdf(req, res, next) {
+  try {
+    const { generateResultsReportPdf } = require('../services/resultsReport.service');
+    const { buffer, sampleCode } = await generateResultsReportPdf(req.params.id, { reviewerName: (await prisma.user.findUnique({ where: { id: req.user?.sub }, select: { fullName: true } }))?.fullName });
+    const filename = `informe-${sampleCode}.pdf`.replace(/[^a-zA-Z0-9._-]/g, '_');
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(buffer);
+  } catch (e) {
+    next(e);
+  }
+}
+
 async function getKanban(req, res, next) {
   try {
     const data = await getKanbanSamples();
@@ -258,4 +259,4 @@ async function getMyAnalyses(req, res, next) {
   } catch (e) { next(e); }
 }
 
-module.exports = { getSamples, getSample, patchSampleStatus, getSampleServices, updateServiceStatus, patchNoReactivesUsed, postResult, emitReport, getKanban, assignAnalista, getMyAnalyses };
+module.exports = { getSamples, getSample, getSampleServices, updateServiceStatus, patchNoReactivesUsed, postResult, emitReport, getReportPdf, getKanban, assignAnalista, getMyAnalyses };

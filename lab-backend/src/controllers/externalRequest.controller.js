@@ -1,9 +1,11 @@
 const { z } = require('zod');
 const { prisma } = require('../db/prisma');
-const { createExternalRequestSchema, reviewExternalRequestSchema } = require('../validators/externalRequest.schema');
+const { createExternalRequestSchema, reviewExternalRequestSchema, spanishError, describeIssues } = require('../validators/externalRequest.schema');
 const {
   createExternalSubmission,
   getExternalSubmission,
+  getSubmissionClientMatch,
+  linkSubmissionClient,
   listExternalSubmissions,
   reviewExternalSubmission,
 } = require('../services/externalRequest.service');
@@ -28,11 +30,11 @@ function honeypot(req, res, next) {
 }
 
 async function postPublicSubmission(req, res, next) {
-  const parsed = createExternalRequestSchema.safeParse(req.body);
+  const parsed = createExternalRequestSchema.safeParse(req.body, { error: spanishError });
   if (!parsed.success) {
     return res.status(400).json({
       message: 'Revisa los datos del formulario.',
-      issues: parsed.error.issues.map((issue) => ({ field: issue.path.join('.'), message: issue.message })),
+      issues: describeIssues(parsed.error.issues),
     });
   }
 
@@ -88,7 +90,27 @@ async function patchAdminReview(req, res, next) {
   } catch (error) { next(error); }
 }
 
+async function getAdminClientMatch(req, res, next) {
+  const id = z.uuid().safeParse(req.params.id);
+  if (!id.success) return res.status(400).json({ message: 'Identificador de envío no válido' });
+  try {
+    res.json(await getSubmissionClientMatch(id.data));
+  } catch (error) { next(error); }
+}
+
+async function postAdminClient(req, res, next) {
+  const id = z.uuid().safeParse(req.params.id);
+  if (!id.success) return res.status(400).json({ message: 'Identificador de envío no válido' });
+  const body = z.object({ clientId: z.uuid().optional() }).safeParse(req.body ?? {});
+  if (!body.success) return res.status(400).json({ message: 'Cliente no válido' });
+  try {
+    res.status(201).json(await linkSubmissionClient(id.data, body.data.clientId));
+  } catch (error) { next(error); }
+}
+
 module.exports = {
+  getAdminClientMatch,
+  postAdminClient,
   getPublicCatalog,
   getAdminSubmission,
   getAdminSubmissions,

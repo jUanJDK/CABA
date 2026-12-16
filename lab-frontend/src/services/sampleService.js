@@ -111,12 +111,12 @@ export const sampleService = {
     );
   },
 
-  updateSampleStatus: async (sampleId, status) => {
-    return await api.patch(`/samples/${sampleId}/status`, { status });
-  },
-
   emitReport: async (sampleId) => {
     return await api.post(`/samples/${sampleId}/emit-report`);
+  },
+
+  downloadResultsReport: async (sampleId) => {
+    return await api.get(`/samples/${sampleId}/report-pdf`, { responseType: 'blob' });
   },
 
   assignAnalista: async (sampleServiceId, userId) => {

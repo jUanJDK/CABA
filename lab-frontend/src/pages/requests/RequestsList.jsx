@@ -75,7 +75,11 @@ export default function RequestsList() {
 
   if (loading) return <LoadingSpinner message="Cargando solicitudes..." />;
 
-  const totalSamples = requests.reduce((acc, r) => acc + (r.samples?.length || 0), 0);
+  // Las solicitudes en espera aún no son trabajo: se cuentan aparte.
+  const countSamples = (list) => list.reduce((acc, r) => acc + (r.samples?.length || 0), 0);
+  const isWaiting = (r) => r.status === 'EN_ESPERA';
+  const activeRequests = requests.filter((r) => !isWaiting(r));
+  const waitingFiltered = filteredRequests.filter(isWaiting);
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
@@ -90,11 +94,12 @@ export default function RequestsList() {
         </div>
       </PageHeader>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard icon={ClipboardList} label="Total"       value={requests.length}                                        variant="green" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <StatCard icon={ClipboardList} label="Total"       value={activeRequests.length}                                  variant="green" />
+        <StatCard icon={Clock}         label="En espera"   value={requests.length - activeRequests.length}                 variant="gold"  />
         <StatCard icon={PlayCircle}    label="En Progreso" value={requests.filter(r => r.status === 'IN_PROGRESS').length} variant="green" />
         <StatCard icon={CheckCircle}   label="Completadas" value={requests.filter(r => r.status === 'COMPLETED').length}   variant="green" />
-        <StatCard icon={Package}       label="Muestras"    value={totalSamples}                                            variant="gold"  />
+        <StatCard icon={Package}       label="Muestras"    value={countSamples(activeRequests)}                            variant="gold"  />
       </div>
 
       {/* Filtros */}
@@ -277,7 +282,8 @@ export default function RequestsList() {
             </span>
             <span className="font-medium" style={{ color: '#009933' }}>
               Total muestras:{' '}
-              {filteredRequests.reduce((acc, r) => acc + (r.samples?.length ?? 0), 0)}
+              {countSamples(filteredRequests.filter((r) => !isWaiting(r)))}
+              {waitingFiltered.length > 0 && ` · En espera: ${waitingFiltered.length} solicitud(es), ${countSamples(waitingFiltered)} muestra(s)`}
             </span>
           </div>
         </div>

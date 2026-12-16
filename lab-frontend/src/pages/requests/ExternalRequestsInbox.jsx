@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Check, ClipboardList, Eye, RefreshCw, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import SubmissionActions from '../../components/requests/SubmissionActions';
 import { externalRequestService } from '../../services/externalRequestService';
 import { formatDate } from '../../lib/utils';
 
@@ -70,6 +71,7 @@ export default function ExternalRequestsInbox() {
     try {
       const { data: updated } = await externalRequestService.review(selected.id, pendingReview, reviewNote.trim());
       setSelected((current) => current ? { ...current, ...updated } : current);
+      if (updated.reviewStatus === 'APPROVED') await loadDetail(selected.id);
       setNotice(`El envío ${updated.reference} quedó ${statusNames[updated.reviewStatus].toLowerCase()}.`);
       cancelReview();
       try {
@@ -110,10 +112,10 @@ export default function ExternalRequestsInbox() {
             {['PENDING_REVIEW', 'OBSERVED'].includes(selected.reviewStatus) && !pendingReview && <div className="flex flex-wrap gap-2 border-t border-gray-200 pt-4"><button type="button" disabled={busy} onClick={() => beginReview('APPROVED')} className="inline-flex items-center rounded-lg bg-green-700 px-3 py-2 text-sm text-white disabled:opacity-50"><Check className="mr-1 h-4 w-4" />Aprobar</button><button type="button" disabled={busy} onClick={() => beginReview('OBSERVED')} className="rounded-lg border border-amber-500 px-3 py-2 text-sm text-amber-800 disabled:opacity-50">Observar</button><button type="button" disabled={busy} onClick={() => beginReview('REJECTED')} className="inline-flex items-center rounded-lg border border-red-300 px-3 py-2 text-sm text-red-700 disabled:opacity-50"><X className="mr-1 h-4 w-4" />Rechazar</button></div>}
             {pendingReview && <div className="space-y-3 rounded-xl border border-gray-200 bg-gray-50 p-4">
               <h3 className="font-semibold text-gray-800">Confirmar: {statusNames[pendingReview]}</h3>
-              {pendingReview === 'APPROVED' ? <p className="text-sm text-gray-700">Solo cambiará el estado del envío. No se creará una cotización ni una solicitud interna.</p> : <label className="block text-sm font-medium text-gray-700">{pendingReview === 'OBSERVED' ? 'Nota que ADMIN comunicará al cliente *' : 'Motivo de rechazo (opcional)'}<textarea value={reviewNote} onChange={(event) => setReviewNote(event.target.value)} maxLength={3000} rows={3} className="mt-1 w-full rounded-lg border border-gray-300 p-3 text-sm" placeholder={pendingReview === 'OBSERVED' ? 'Describe qué información necesita aclarar el cliente' : 'Puedes añadir una explicación'} /></label>}
+              {pendingReview === 'APPROVED' ? <p className="text-sm text-gray-700">Cambiará el estado del envío. Después podrás crear el cliente y cotizar o registrar la muestra.</p> : <label className="block text-sm font-medium text-gray-700">{pendingReview === 'OBSERVED' ? 'Nota que ADMIN comunicará al cliente *' : 'Motivo de rechazo (opcional)'}<textarea value={reviewNote} onChange={(event) => setReviewNote(event.target.value)} maxLength={3000} rows={3} className="mt-1 w-full rounded-lg border border-gray-300 p-3 text-sm" placeholder={pendingReview === 'OBSERVED' ? 'Describe qué información necesita aclarar el cliente' : 'Puedes añadir una explicación'} /></label>}
               <div className="flex gap-2"><button type="button" disabled={busy || (pendingReview === 'OBSERVED' && !reviewNote.trim())} onClick={review} className="rounded-lg bg-green-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{busy ? 'Guardando…' : 'Confirmar'}</button><button type="button" disabled={busy} onClick={cancelReview} className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm">Cancelar</button></div>
             </div>}
-            <p className="text-xs text-gray-500">Aprobar aquí solo cambia el estado. La cotización o solicitud interna se creará en una fase posterior.</p>
+            {selected.reviewStatus === 'APPROVED' && !pendingReview && <SubmissionActions key={selected.id} submission={selected} onChanged={loadDetail} />}
           </>}
         </section>
       </div>

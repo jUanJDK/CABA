@@ -22,12 +22,14 @@ function ruleError(message, statusCode = 409) {
   return error;
 }
 
-function assertStatusChange({ from, to, acuerdoFirmado, validUntil, hasRequest, now = new Date() }) {
+function assertStatusChange({ from, to, acuerdoFirmado, validUntil, hasRequest, requestWaiting = false, now = new Date() }) {
   if (!Object.hasOwn(STATUS_LABELS, to)) throw ruleError('Estado no válido', 400);
   if (to === 'CONVERTED') {
     throw ruleError('Una cotización solo pasa a «Convertida» al crear su solicitud.');
   }
-  if (hasRequest) {
+  // Una solicitud en espera (muestra ya recibida) aún necesita la respuesta del cliente:
+  // su cotización puede enviarse y aceptarse. Cualquier otra con solicitud queda fija.
+  if (hasRequest && !(requestWaiting && ['SENT', 'APPROVED'].includes(to))) {
     throw ruleError('Esta cotización ya tiene una solicitud; no se puede anular ni cambiar de estado.');
   }
   if (!ALLOWED_TRANSITIONS[from]?.includes(to)) {

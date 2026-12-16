@@ -4,6 +4,9 @@ const optionalText = (max = 500) => z.string().trim().max(max).optional().nullab
 const optionalDate = z.iso.date().optional().nullable();
 
 const createDirectRequestSchema = z.object({
+  // PENDIENTE: queda en espera hasta tener precio aceptado. SIN_COTIZACION: caso especial.
+  modo: z.enum(["PENDIENTE", "SIN_COTIZACION"]).default("PENDIENTE"),
+  externalSubmissionId: z.string().uuid().optional(),
   clientId: z.string().uuid(),
   solicitanteProvincia: z.string().trim().min(1).max(200),
   solicitanteCanton: z.string().trim().min(1).max(200),
@@ -32,6 +35,9 @@ const createDirectRequestSchema = z.object({
     serviceIds: z.array(z.string().uuid()).min(1)
       .refine((ids) => new Set(ids).size === ids.length, "No repitas un análisis en la misma muestra"),
   })).min(1),
+}).refine((data) => !(data.externalSubmissionId && data.modo === "SIN_COTIZACION"), {
+  path: ["modo"],
+  message: "La muestra de un envío externo queda pendiente de cotización",
 });
 
 const createRequestSchema = z.object({

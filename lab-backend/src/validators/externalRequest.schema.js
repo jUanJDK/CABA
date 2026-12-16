@@ -56,4 +56,42 @@ const reviewExternalRequestSchema = z.object({
   }
 });
 
-module.exports = { createExternalRequestSchema, reviewExternalRequestSchema };
+// Mensajes para quien llena el formulario público: en español y con el nombre del campo.
+const FIELD_LABELS = {
+  requesterName: 'Persona o empresa', cedulaRuc: 'Cédula, RUC o pasaporte', address: 'Dirección',
+  city: 'Ciudad', province: 'Provincia', canton: 'Cantón', phone: 'Teléfono', email: 'Correo electrónico',
+  researchTopic: 'Tema de investigación', tutor: 'Tutor', conservation: 'Conservación',
+  sampleProvince: 'Provincia de procedencia', sampleCanton: 'Cantón de procedencia', sampleParish: 'Parroquia',
+  sampleCollectedBy: 'Responsable de la toma', sampleCollectedAt: 'Fecha de toma', sampleType: 'Tipo de muestra',
+  container: 'Envase', quantityPerContainer: 'Cantidad por envase', observations: 'Observaciones',
+  deliveredByName: 'Nombre de quien entrega', deliveredByCedula: 'Cédula de quien entrega',
+  personalDataConsent: 'Datos personales', samples: 'Muestras', sampleName: 'Identificación',
+  lote: 'Lote', fechaElaboracion: 'Fecha de elaboración', serviceCodes: 'Análisis',
+};
+
+// Solo se usa cuando el esquema no trae un mensaje propio.
+function spanishError(issue) {
+  if (issue.code === 'too_small' && issue.origin === 'string') {
+    return issue.minimum <= 1 ? 'es obligatorio' : `debe tener al menos ${issue.minimum} caracteres`;
+  }
+  if (issue.code === 'too_big' && issue.origin === 'string') return `admite hasta ${issue.maximum} caracteres`;
+  if (issue.code === 'too_small') return `elige al menos ${issue.minimum}`;
+  if (issue.code === 'too_big') return `admite hasta ${issue.maximum}`;
+  if (issue.format === 'email') return 'escribe un correo válido, por ejemplo nombre@dominio.com';
+  return 'revisa este dato';
+}
+
+// Un mensaje por campo, precedido de su nombre.
+function describeIssues(issues) {
+  const byField = new Map();
+  for (const { path, message } of issues) {
+    const field = path.join('.');
+    if (byField.has(field)) continue;
+    const label = FIELD_LABELS[path.at(-1)] ?? FIELD_LABELS[path[0]] ?? field;
+    const sample = path[0] === 'samples' && typeof path[1] === 'number' ? `Muestra ${path[1] + 1}, ` : '';
+    byField.set(field, { field, message: `${sample}${label}: ${message}` });
+  }
+  return [...byField.values()];
+}
+
+module.exports = { createExternalRequestSchema, reviewExternalRequestSchema, spanishError, describeIssues };

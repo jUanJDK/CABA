@@ -271,6 +271,8 @@ function fillWordXml(documentXml, request) {
     if (visibleText.includes('Observaciones:') && firstDataParagraph) {
       firstDataParagraph = false;
       if (!request.observaciones) return paragraph;
+      // El formato actualizado ya no trae puntos para rellenar: se escribe tras la etiqueta.
+      if (!/\.{15,}|…{5,}/.test(visibleText)) return replaceLabelValue(paragraph, 'Observaciones:', request.observaciones);
       return replaceRegexInTextNodes(paragraph, /\.{15,}|…{5,}/g, [request.observaciones]);
     }
     return paragraph;
@@ -542,4 +544,4 @@ async function generateRequestPdf(id) {
   }
 }
 
-module.exports = { generateRequestPdf };
+module.exports = { generateRequestPdf, convertDocxToPdf };

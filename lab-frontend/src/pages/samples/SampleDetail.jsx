@@ -170,6 +170,24 @@ export default function SampleDetail() {
     }
   };
 
+  const handleDownloadResultsReport = async () => {
+    try {
+      const response = await sampleService.downloadResultsReport(id);
+      const url = window.URL.createObjectURL(new Blob([response.data], { type: "application/pdf" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `informe-resultados-${sample.sampleCode}.pdf`;
+      link.click();
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      let message = "No se pudo generar el informe de resultados.";
+      try {
+        message = JSON.parse(await error.response.data.text()).message || message;
+      } catch { /* respuesta sin mensaje legible */ }
+      await Swal.fire({ icon: "error", title: "Error", text: message });
+    }
+  };
+
   const handleDownloadDocx = async () => {
     await generateSampleDocx({
       sample,
@@ -338,6 +356,16 @@ export default function SampleDetail() {
               >
                 <Download className="w-4 h-4 mr-2" />
                 Descargar Word
+              </Button>
+            )}
+            {sample.status === "TERMINADO" && user?.role === "ADMIN" && (
+              <Button
+                variant="secondary"
+                onClick={handleDownloadResultsReport}
+                className="shadow-sm"
+              >
+                <Download className="w-4 h-4 mr-2" />
+                Informe de resultados (PDF)
               </Button>
             )}
             {sample.status === "TERMINADO" && labInfo && user?.role === "ADMIN" && (

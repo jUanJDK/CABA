@@ -284,6 +284,7 @@ export default function QuoteForm({
   clients,
   services,
   initialData = {},
+  lockClient = false,
   onSubmit,
   onCancel,
 }) {
@@ -499,7 +500,7 @@ export default function QuoteForm({
                 setFormData({ ...formData, clientId: value, priceList });
               }}
               options={clientOptions}
-              disabled={safeClients.length === 0}
+              disabled={lockClient || safeClients.length === 0}
               placeholder="Seleccionar cliente"
               icon={Building2}
             />

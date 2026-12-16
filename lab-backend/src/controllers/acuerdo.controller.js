@@ -3,6 +3,7 @@ const { PDFDocument, StandardFonts } = require('pdf-lib');
 const path = require('path');
 const fs = require('fs');
 const multer = require('multer');
+const { generateAcuerdoPdf } = require('../services/acuerdoDocument.service');
 
 const TEMPLATE_PATH = path.join(__dirname, '../../uploads/templates/acuerdo.pdf');
 
@@ -25,10 +26,6 @@ async function generarAcuerdo(req, res, next) {
         });
         if (!quote) return res.status(404).json({ message: 'Cotización no encontrada' });
 
-        if (!fs.existsSync(TEMPLATE_PATH)) {
-            return res.status(500).json({ message: 'No se encuentra la plantilla del acuerdo de confidencialidad. Súbela en Ajustes > Acuerdo de confidencialidad e inténtalo otra vez.' });
-        }
-
         // Crear o reutilizar acuerdo
         let acuerdo = await prisma.acuerdoConfidencialidad.findFirst({
             where: { quoteId: parseInt(quoteId) }
@@ -50,30 +47,14 @@ async function generarAcuerdo(req, res, next) {
             day: '2-digit', month: '2-digit', year: 'numeric'
         });
 
-        // Generar PDF con pdf-lib
-        const templateBytes = fs.readFileSync(TEMPLATE_PATH);
-        const pdfDoc = await PDFDocument.load(templateBytes);
-        const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
-
-        const pages = pdfDoc.getPages();
-        const p1 = pages[0];
-        const p2 = pages[1];
-        const H1 = p1.getHeight();
-        const H2 = p2.getHeight();
-        const sz = 11;
-
-        // Página 1
-        p1.drawText(acuerdo.codigo, { x: 311, y: H1 - 188.6, font, size: sz });
-        p1.drawText(acuerdo.version, { x: 311, y: H1 - 216.7, font, size: sz });
-        p1.drawText(fecha, { x: 311, y: H1 - 244.8, font, size: sz });
-        p1.drawText('Indefinida', { x: 311, y: H1 - 272.9, font, size: sz });
-
-        // Página 2 — firmas
-        p2.drawText(acuerdo.creadoPor, { x: 97, y: H2 - 414, font, size: sz });
-        p2.drawText('Resp. de Laboratorios CABA', { x: 97, y: H2 - 456, font, size: sz });
-        p2.drawText(quote.client.name, { x: 301, y: H2 - 414, font, size: sz });
-
-        const pdfBytes = await pdfDoc.save();
+        const pdfBytes = await generateAcuerdoPdf({
+            codigo: acuerdo.codigo,
+            fechaEmision: fecha,
+            usuarioNombre: quote.client.name,
+            usuarioCedula: quote.client.cedula,
+            laboratorioNombre: acuerdo.creadoPor,
+            laboratorioCargo: 'Resp. de Laboratorios CABA',
+        });
 
         res.setHeader('Content-Type', 'application/pdf');
         res.setHeader('Content-Disposition', `attachment; filename="acuerdo-${acuerdo.codigo}.pdf"`);

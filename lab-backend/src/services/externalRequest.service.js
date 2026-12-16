@@ -1,5 +1,8 @@
 const crypto = require('node:crypto');
 const { prisma } = require('../db/prisma');
+const { createClientInTx } = require('./client.service');
+const { matchIdentification, normalizeIdentification } = require('./clientIdentification');
+const { assertSubmissionApproved, lockSubmission, ruleError } = require('./flowLinks');
 
 function makeReference() {
   const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -94,9 +97,12 @@ async function getExternalSubmission(id) {
       samples: {
         orderBy: { createdAt: 'asc' },
         include: {
-          analyses: { include: { service: { select: { code: true, name: true, area: true } } } },
+          analyses: { include: { service: { select: { id: true, code: true, name: true, area: true, isActive: true } } } },
         },
       },
+      client: { select: { id: true, name: true, cedula: true, isActive: true } },
+      quote: { select: { id: true, quoteNumber: true, status: true } },
+      request: { select: { id: true, requestNumber: true, status: true } },
     },
   });
 }
@@ -127,7 +133,61 @@ async function reviewExternalSubmission(id, data, reviewerId) {
   });
 }
 
+// Clientes con la misma identificación (ignorando espacios, guiones, puntos y mayúsculas).
+async function findClientsByIdentification(db, cedula) {
+  const others = await db.client.findMany({
+    where: { cedula: { not: null } },
+    select: { id: true, name: true, cedula: true, isActive: true, email: true, phone: true },
+  });
+  const target = normalizeIdentification(cedula);
+  return {
+    matches: others.filter((client) => normalizeIdentification(client.cedula) === target),
+    related: matchIdentification(cedula, others).related,
+  };
+}
+
+async function getSubmissionClientMatch(id) {
+  const submission = await prisma.externalRequestSubmission.findUnique({ where: { id }, select: { cedulaRuc: true } });
+  if (!submission) throw ruleError('Envío externo no encontrado', 404);
+  return findClientsByIdentification(prisma, submission.cedulaRuc);
+}
+
+// Vincula el envío con un cliente existente (confirmado por ADMIN) o crea uno nuevo.
+// Los datos del cliente existente no se modifican.
+async function linkSubmissionClient(id, existingClientId) {
+  return prisma.$transaction(async (tx) => {
+    const submission = await lockSubmission(tx, id);
+    assertSubmissionApproved(submission);
+    if (submission.clientId) throw ruleError('Este envío ya tiene un cliente.');
+
+    const { matches } = await findClientsByIdentification(tx, submission.cedulaRuc);
+    let client;
+    let warnings = [];
+    if (matches.length) {
+      client = matches.find((match) => match.id === existingClientId);
+      if (!client) throw ruleError('Ya existe un cliente con esa identificación. Confirma cuál corresponde al envío.');
+      if (!client.isActive) throw ruleError('Ese cliente está desactivado y no se puede usar.');
+    } else {
+      if (existingClientId) throw ruleError('Ese cliente no coincide con la identificación del envío.');
+      const created = await createClientInTx(tx, {
+        name: submission.requesterName,
+        cedula: submission.cedulaRuc,
+        address: submission.address,
+        city: submission.city,
+        phone: submission.phone,
+        email: submission.email,
+      });
+      ({ warnings, ...client } = created);
+    }
+
+    await tx.externalRequestSubmission.update({ where: { id }, data: { clientId: client.id } });
+    return { client: { id: client.id, name: client.name, cedula: client.cedula }, warnings };
+  });
+}
+
 module.exports = {
+  getSubmissionClientMatch,
+  linkSubmissionClient,
   createExternalSubmission,
   getExternalSubmission,
   listExternalSubmissions,

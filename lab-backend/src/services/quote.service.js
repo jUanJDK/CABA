@@ -1,5 +1,12 @@
 const { prisma } = require("../db/prisma");
 const { assertActiveClient } = require("./clientState");
+const {
+  assertSubmissionAllows,
+  assertRequestQuotable,
+  lockSubmission,
+  lockRequest,
+  ruleError,
+} = require("./flowLinks");
 
 function to2(n) {
   return Math.round(n * 100) / 100;
@@ -20,6 +27,8 @@ async function createQuote({
   ivaPercent = 0,
   validUntil,
   items,
+  externalSubmissionId,
+  requestId,
 }) {
   // 1) validar cliente
   const client = await prisma.client.findUnique({ where: { id: clientId } });
@@ -84,7 +93,19 @@ async function createQuote({
   // 4) guardar transacción
   const quoteNumber = generateQuoteNumber();
 
-  const created = await prisma.quote.create({
+  return prisma.$transaction(async (tx) => {
+    let linkedSubmissionId = externalSubmissionId;
+    if (externalSubmissionId) {
+      assertSubmissionAllows("quote", await lockSubmission(tx, externalSubmissionId), clientId);
+    }
+    if (requestId) {
+      const request = await lockRequest(tx, requestId);
+      assertRequestQuotable(request, clientId);
+      if (request.externalSubmission?.quoteId) throw ruleError("El envío de esta solicitud ya tiene una cotización.");
+      linkedSubmissionId = request.externalSubmission?.id;
+    }
+
+    const created = await tx.quote.create({
     data: {
       quoteNumber,
       clientId,
@@ -107,9 +128,16 @@ async function createQuote({
       client: true,
       items: { include: { service: true } },
     },
-  });
+    });
 
-  return created;
+    if (requestId) {
+      await tx.request.update({ where: { id: requestId }, data: { quoteId: created.id } });
+    }
+    if (linkedSubmissionId) {
+      await tx.externalRequestSubmission.update({ where: { id: linkedSubmissionId }, data: { quoteId: created.id } });
+    }
+    return created;
+  });
 }
 
 async function getQuoteById(id) {
@@ -144,7 +172,10 @@ async function listQuotes({ q, take = 20 }) {
 async function updateQuote(id, { clientId, priceList, ivaPercent, validUntil, items }) {
   const numericId = parseInt(id, 10);
   
-  const quote = await prisma.quote.findUnique({ where: { id: numericId } });
+  const quote = await prisma.quote.findUnique({
+    where: { id: numericId },
+    include: { request: { select: { id: true } }, externalSubmission: { select: { id: true } } },
+  });
   if (!quote) {
     const err = new Error("Cotización no encontrada");
     err.statusCode = 404;
@@ -158,6 +189,9 @@ async function updateQuote(id, { clientId, priceList, ivaPercent, validUntil, it
 
   // Una cotización existente conserva su cliente; no se puede cambiar a uno desactivado.
   if (clientId !== quote.clientId) {
+    if (quote.request || quote.externalSubmission) {
+      throw ruleError("Esta cotización está enlazada a un envío o solicitud; no se puede cambiar su cliente.");
+    }
     const client = await prisma.client.findUnique({ where: { id: clientId } });
     if (client) assertActiveClient(client);
   }

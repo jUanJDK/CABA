@@ -61,3 +61,18 @@ test('exige cédula, RUC o pasaporte, sin imponer formato', () => {
   assert.equal(createExternalRequestSchema.safeParse({ ...validSubmission(), cedulaRuc: '   ' }).success, false);
   assert.equal(createExternalRequestSchema.safeParse({ ...validSubmission(), cedulaRuc: 'AB123456' }).success, true);
 });
+
+test('los errores del formulario público salen en español, con el campo y sin repetirse', () => {
+  const { describeIssues, spanishError } = require('./externalRequest.schema');
+  const result = createExternalRequestSchema.safeParse(
+    { requesterName: ' ', phone: 'abc', email: 'x@y', samples: [{ sampleName: ' ', serviceCodes: [] }] },
+    { error: spanishError },
+  );
+  const issues = describeIssues(result.error.issues);
+  const messages = issues.map((issue) => issue.message).join('\n');
+  assert.match(messages, /Persona o empresa: debe tener al menos 2 caracteres/);
+  assert.match(messages, /Muestra 1, Identificación: es obligatorio/);
+  assert.match(messages, /Correo electrónico: escribe un correo válido/);
+  assert.equal(issues.filter((issue) => issue.field === 'phone').length, 1);
+  assert.doesNotMatch(messages, /expected|Invalid|Too /);
+});

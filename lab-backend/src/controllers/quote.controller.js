@@ -9,13 +9,16 @@ const {
 const { convertQuoteToRequest } = require("../services/quoteConvert.service");
 const { updateQuote } = require('../services/quote.service');
 const { assertStatusChange } = require("../services/quoteStatus");
+const { lockRequest, releaseWaitingRequest } = require("../services/flowLinks");
 
 async function cancelarVencidas() {
   const hoy = new Date();
   await prisma.quote.updateMany({
     where: {
       status: { in: ['DRAFT', 'SENT'] },
-      validUntil: { lt: hoy }
+      validUntil: { lt: hoy },
+      // Una cotización con solicitud no se anula, tampoco por vencimiento.
+      request: { is: null }
     },
     data: { status: 'CANCELLED' }
   });
@@ -96,13 +99,22 @@ async function updateQuoteStatus(req, res, next) {
         error.statusCode = 404;
         throw error;
       }
+      // Bloquea la solicitud y vuelve a leer su estado antes de decidir.
+      const request = quote.request ? await lockRequest(tx, quote.request.id) : null;
+      const requestWaiting = request?.status === "EN_ESPERA";
       assertStatusChange({
+        requestWaiting,
         from: quote.status,
         to: status,
         acuerdoFirmado: quote.client.acuerdoFirmado,
         validUntil: quote.validUntil,
         hasRequest: Boolean(quote.request),
       });
+      if (requestWaiting && status === "APPROVED") {
+        await releaseWaitingRequest(tx, request.id, req.user?.sub ?? "system");
+        // La solicitud ya existe, así que la cotización queda como convertida.
+        return tx.quote.update({ where: { id: quoteId }, data: { status: "CONVERTED" } });
+      }
       return tx.quote.update({ where: { id: quoteId }, data: { status } });
     });
 

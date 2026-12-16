@@ -213,7 +213,14 @@ export default function RequestDetail() {
                   <span className="font-mono">{request.quoteNumber}</span>
                 </div>
               ) : (
-                <p className="italic" style={{ color: '#666666' }}>Sin cotización asociada</p>
+                request.status === 'EN_ESPERA' ? (
+                  <div className="space-y-2">
+                    <p className="italic" style={{ color: '#666666' }}>Pendiente de cotización</p>
+                    <Button onClick={() => navigate(`/quotes/new?request=${request.id}`)}>Cotizar</Button>
+                  </div>
+                ) : (
+                  <p className="italic" style={{ color: '#666666' }}>Sin cotización asociada</p>
+                )
               )}
             </div>
           </div>

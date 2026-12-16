@@ -37,3 +37,14 @@ test('solo se convierte una cotización aceptada', () => {
   }
   assert.throws(() => assertConvertible('CONVERTED'), /ya fue convertida/);
 });
+
+require('node:test')('una cotización de solicitud en espera puede enviarse y aceptarse, no anularse', () => {
+  const assert = require('node:assert/strict');
+  const { assertStatusChange } = require('./quoteStatus');
+  const base = { from: 'DRAFT', acuerdoFirmado: true, hasRequest: true, requestWaiting: true };
+  assert.doesNotThrow(() => assertStatusChange({ ...base, to: 'SENT' }));
+  assert.doesNotThrow(() => assertStatusChange({ ...base, to: 'APPROVED' }));
+  assert.throws(() => assertStatusChange({ ...base, to: 'CANCELLED' }), /ya tiene una solicitud/);
+  assert.throws(() => assertStatusChange({ ...base, to: 'APPROVED', acuerdoFirmado: false }), /acuerdo/);
+  assert.throws(() => assertStatusChange({ ...base, to: 'APPROVED', requestWaiting: false }), /ya tiene una solicitud/);
+});

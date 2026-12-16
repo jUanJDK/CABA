@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { CheckCircle, ClipboardList, Plus, Send, Trash2 } from 'lucide-react';
 import { publicRequestService } from '../../services/publicRequestService';
@@ -60,6 +60,10 @@ export default function PublicRequest() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const errorRef = useRef(null);
+
+  // El aviso está arriba y el botón abajo: sin esto parece que no pasa nada.
+  useEffect(() => { if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [error]);
 
   useEffect(() => {
     let active = true;
@@ -116,7 +120,7 @@ export default function PublicRequest() {
       });
       navigate('/solicitud-publica/confirmacion', { state: { reference: data.reference } });
     } catch (requestError) {
-      const issues = requestError.response?.data?.issues?.map((issue) => issue.message).join('. ');
+      const issues = requestError.response?.data?.issues?.map((issue) => issue.message).join('\n');
       setError(issues || requestError.response?.data?.message || 'No se pudo enviar la solicitud. Inténtalo nuevamente.');
     } finally { setSaving(false); }
   };
@@ -129,7 +133,7 @@ export default function PublicRequest() {
         <header className="rounded-2xl bg-green-800 p-6 text-white sm:p-8">
           <div className="flex items-center gap-3"><ClipboardList className="h-8 w-8" /><div><h1 className="text-2xl font-bold">Solicitud de análisis</h1><p className="mt-1 text-sm text-green-100">Completa tus datos y los de las muestras para que el laboratorio revise tu pedido.</p></div></div>
         </header>
-        {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
+        {error && <div ref={errorRef} role="alert" className="whitespace-pre-line rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
 
         <form onSubmit={handleSubmit} className="space-y-5">
           <PublicPanel title="1. Datos del solicitante">

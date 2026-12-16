@@ -4,6 +4,7 @@ const {
   createDirectRequest,
   listRequests,
   getSamplesByRequestId,
+  getQuoteDraft,
 } = require("../services/request.service");
 const { generateRequestPdf } = require("../services/requestDocument.service");
 
@@ -88,7 +89,18 @@ async function getRequestPdf(req, res, next) {
   }
 }
 
+async function getRequestQuoteDraft(req, res, next) {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: "ID de solicitud inválido" });
+  try {
+    res.json(await getQuoteDraft(id));
+  } catch (e) {
+    next(e);
+  }
+}
+
 module.exports = {
+  getRequestQuoteDraft,
   postDirectRequest,
   getRequests,
   getRequestById,

@@ -7,5 +7,7 @@ router.use(authMiddleware, requireAdmin);
 router.get('/', controller.getAdminSubmissions);
 router.get('/:id', controller.getAdminSubmission);
 router.patch('/:id/review', controller.patchAdminReview);
+router.get('/:id/client-match', controller.getAdminClientMatch);
+router.post('/:id/client', controller.postAdminClient);
 
 module.exports = router;

@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ClipboardList, Plus, Trash2, AlertTriangle, FlaskConical } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { clientService } from '../../services/clientService';
 import { requestService } from '../../services/requestService';
 import { serviceService } from '../../services/serviceService';
 import { userService } from '../../services/userService';
+import { externalRequestService } from '../../services/externalRequestService';
+import { filterAnalysisCatalog } from '../../lib/analysisSearch';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import Select from '../../components/ui/Select';
@@ -24,7 +26,29 @@ const blankSample = () => ({
   serviceIds: [],
 });
 
+// Datos del envío externo que pasan tal cual al formulario de solicitud.
+const formFromSubmission = (data) => ({
+  clientId: data.client?.id || '',
+  solicitanteProvincia: data.province || '',
+  solicitanteCanton: data.canton || '',
+  temaInvestigacion: data.researchTopic || '',
+  tutor: data.tutor || '',
+  conservacion: data.conservation || '',
+  procedenciaProvincia: data.sampleProvince || '',
+  procedenciaCanton: data.sampleCanton || '',
+  procedenciaParroquia: data.sampleParish || '',
+  responsableToma: data.sampleCollectedBy || '',
+  fechaToma: data.sampleCollectedAt?.slice(0, 10) || '',
+  tipoMuestra: data.sampleType || '',
+  envase: data.container || '',
+  cantidadPorEnvase: data.quantityPerContainer || '',
+  observaciones: data.observations || '',
+  entregadoPorNombre: data.deliveredByName || '',
+  entregadoPorCedula: data.deliveredByCedula || '',
+});
+
 const initialForm = () => ({
+  modo: 'PENDIENTE',
   clientId: '',
   solicitanteProvincia: '',
   solicitanteCanton: '',
@@ -57,8 +81,39 @@ function Section({ title, children }) {
   );
 }
 
+function AnalysisPicker({ services, selectedIds, onToggle }) {
+  const [query, setQuery] = useState('');
+  const matches = filterAnalysisCatalog(services, query);
+  const selected = services.filter((service) => selectedIds.includes(service.id));
+  return (
+    <div className="space-y-2">
+      {selected.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {selected.map((service) => (
+            <button type="button" key={service.id} onClick={() => onToggle(service.id)} title="Quitar análisis" className="rounded-full bg-green-50 border border-green-200 px-3 py-1 text-xs text-green-800">{service.name} ×</button>
+          ))}
+        </div>
+      )}
+      <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault(); }} placeholder="Buscar análisis por nombre, código o área" aria-label="Buscar análisis" className="w-full rounded-lg border px-3 py-2 text-sm" style={{ borderColor: '#E5E5E5' }} />
+      {matches.length === 0 ? <p className="text-sm text-gray-600">No se encontró ningún análisis.</p> : (
+        <div className="grid sm:grid-cols-2 gap-2 max-h-72 overflow-y-auto">
+          {matches.map((service) => (
+            <label key={service.id} className="flex items-start gap-2 rounded-lg border p-3 text-sm cursor-pointer" style={{ borderColor: '#E5E5E5', color: '#444444' }}>
+              <input type="checkbox" checked={selectedIds.includes(service.id)} onChange={() => onToggle(service.id)} className="mt-0.5 accent-green-700" />
+              <span><span className="font-medium">{service.name}</span><span className="block text-xs text-gray-500">{service.code}</span></span>
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function NewRequest() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const submissionId = searchParams.get('submission');
+  const [submissionNotice, setSubmissionNotice] = useState(null);
   const [form, setForm] = useState(initialForm);
   const [samples, setSamples] = useState([blankSample()]);
   const [clients, setClients] = useState([]);
@@ -71,9 +126,29 @@ export default function NewRequest() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([clientService.getAll(), serviceService.getActive(), userService.getAll()])
-      .then(([clientResult, serviceResult, userResult]) => {
+    Promise.all([
+      clientService.getAll(), serviceService.getActive(), userService.getAll(),
+      submissionId ? externalRequestService.getById(submissionId) : null,
+    ])
+      .then(([clientResult, serviceResult, userResult, submissionResult]) => {
         if (!active) return;
+        if (submissionResult) {
+          const data = submissionResult.data;
+          const activeIds = new Set(serviceResult.data.map((service) => service.id));
+          const requested = data.samples.flatMap((sample) => sample.analyses.map(({ service }) => service));
+          setSubmissionNotice({
+            reference: data.reference,
+            removed: [...new Set(requested.filter((service) => !activeIds.has(service.id)).map((service) => service.name))],
+          });
+          setForm((previous) => ({ ...previous, ...formFromSubmission(data) }));
+          setSamples(data.samples.map((sample) => ({
+            key: sample.id,
+            sampleName: sample.sampleName,
+            lote: sample.lote || '',
+            fechaElaboracion: sample.fechaElaboracion?.slice(0, 10) || '',
+            serviceIds: sample.analyses.map(({ service }) => service.id).filter((id) => activeIds.has(id)),
+          })));
+        }
         setClients(clientResult.data.filter((client) => client.isActive));
         setServices(serviceResult.data);
         setUsers(userResult.data || []);
@@ -83,7 +158,7 @@ export default function NewRequest() {
       })
       .finally(() => { if (active) setLoadingCatalogs(false); });
     return () => { active = false; };
-  }, []);
+  }, [submissionId]);
 
   const selectedClient = clients.find((client) => client.id === form.clientId);
 
@@ -134,6 +209,7 @@ export default function NewRequest() {
     setFormError('');
     const payload = {
       ...form,
+      ...(submissionId ? { externalSubmissionId: submissionId } : {}),
       aceptada: form.aceptada === 'true',
       fechaToma: form.fechaToma || null,
       samples: samples.map(({ sampleName, lote, fechaElaboracion, serviceIds }) => ({
@@ -149,7 +225,7 @@ export default function NewRequest() {
       await Swal.fire({
         icon: 'success',
         title: 'Solicitud creada',
-        text: `Se registró la solicitud ${response.data.requestNumber}.`,
+        text: `Se registró la solicitud ${response.data.requestNumber}. ${form.modo === 'PENDIENTE' ? 'Quedó en espera, pendiente de cotización.' : 'Pasó a Producción sin cotización.'}`,
         confirmButtonColor: '#009933',
       });
       navigate(`/requests/${response.data.id}`);
@@ -190,9 +266,30 @@ export default function NewRequest() {
       )}
       {formError && <div role="alert" className="rounded-xl bg-red-50 border border-red-200 p-4 text-sm text-red-700">{formError}</div>}
 
+      {submissionNotice && (
+        <div className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">
+          Datos cargados del envío <b>{submissionNotice.reference}</b>. Revísalos y completa la recepción.
+          {submissionNotice.removed.length > 0 && <p className="mt-1 text-amber-800">Ya no están en el catálogo; elige otro análisis: {submissionNotice.removed.join(', ')}.</p>}
+        </div>
+      )}
+
       <form onSubmit={handleSubmit} className="space-y-5">
+        <Section title="Tipo de registro">
+          <div className="grid sm:grid-cols-2 gap-3">
+            {[
+              ['PENDIENTE', 'Pendiente de cotización', 'Queda en espera y no entra a Producción.'],
+              ['SIN_COTIZACION', 'Sin cotización, caso especial', 'Trabajo interno sin cobro. Entra directo a Producción. Solo ADMIN.'],
+            ].map(([value, title, help]) => (
+              <label key={value} className="flex items-start gap-2 rounded-lg border p-3 text-sm cursor-pointer" style={{ borderColor: '#E5E5E5' }}>
+                <input type="radio" name="modo" value={value} checked={form.modo === value} onChange={changeField} disabled={Boolean(submissionId) && value !== 'PENDIENTE'} className="mt-0.5 accent-green-700" />
+                <span><span className="font-medium">{title}</span><span className="block text-xs text-gray-500">{help}</span></span>
+              </label>
+            ))}
+          </div>
+        </Section>
+
         <Section title="1. Datos del cliente">
-          <Select label="Cliente registrado *" name="clientId" value={form.clientId} onChange={changeField} required>
+          <Select label="Cliente registrado *" name="clientId" value={form.clientId} onChange={changeField} required disabled={Boolean(submissionId)}>
             <option value="">Selecciona un cliente</option>
             {clients.map((client) => <option key={client.id} value={client.id}>{client.name}{client.cedula ? ` — ${client.cedula}` : ''}</option>)}
           </Select>
@@ -250,14 +347,7 @@ export default function NewRequest() {
                 <fieldset>
                   <legend className="text-sm font-medium mb-2" style={{ color: '#555555' }}>Análisis solicitados * (selecciona uno o más)</legend>
                   {services.length === 0 ? <p className="text-sm text-amber-700">No hay análisis activos registrados en el catálogo.</p> : (
-                    <div className="grid sm:grid-cols-2 gap-2">
-                      {services.map((service) => (
-                        <label key={service.id} className="flex items-start gap-2 rounded-lg border p-3 text-sm cursor-pointer" style={{ borderColor: '#E5E5E5', color: '#444444' }}>
-                          <input type="checkbox" checked={sample.serviceIds.includes(service.id)} onChange={() => toggleAnalysis(sample.key, service.id)} className="mt-0.5 accent-green-700" />
-                          <span><span className="font-medium">{service.name}</span><span className="block text-xs text-gray-500">{service.code}</span></span>
-                        </label>
-                      ))}
-                    </div>
+                    <AnalysisPicker services={services} selectedIds={sample.serviceIds} onToggle={(serviceId) => toggleAnalysis(sample.key, serviceId)} />
                   )}
                 </fieldset>
               </div>

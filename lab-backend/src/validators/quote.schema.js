@@ -15,6 +15,9 @@ const createQuoteSchema = z.object({
       }),
     )
     .min(1),
-});
+  // Origen opcional de la cotización: un envío externo o una solicitud en espera.
+  externalSubmissionId: z.string().uuid().optional(),
+  requestId: z.number().int().positive().optional(),
+}).refine((data) => !(data.externalSubmissionId && data.requestId), "Indica un solo origen para la cotización");
 
 module.exports = { createQuoteSchema };

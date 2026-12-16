@@ -2,6 +2,7 @@ const { prisma } = require("../db/prisma");
 const { generateSampleCode: generateLabSampleCode } = require("./quoteConvert.service");
 const { RELEASED_SAMPLE_STATUSES, isReleased, assertReleased } = require("./sampleVisibility");
 const { assertActiveClient } = require("./clientState");
+const { assertSubmissionAllows, assertRequestQuotable, lockSubmission } = require("./flowLinks");
 
 function pad(n, len = 4) {
   return String(n).padStart(len, "0");
@@ -158,7 +159,14 @@ async function createDirectRequest(data, createdById) {
     throw err;
   }
 
+  const waiting = data.modo !== "SIN_COTIZACION";
+  const sampleStatus = waiting ? "EN_ESPERA" : "EN_COLA";
+
   return prisma.$transaction(async (tx) => {
+    if (data.externalSubmissionId) {
+      assertSubmissionAllows("request", await lockSubmission(tx, data.externalSubmissionId), data.clientId);
+    }
+
     const client = await tx.client.findUnique({ where: { id: data.clientId } });
     if (!client) {
       const err = new Error("Cliente no existe");
@@ -212,7 +220,7 @@ async function createDirectRequest(data, createdById) {
       data: {
         requestNumber,
         clientId: client.id,
-        status: "OPEN",
+        status: waiting ? "EN_ESPERA" : "OPEN",
         solicitanteNombre: client.name,
         solicitanteCedula: client.cedula,
         solicitanteDireccion: client.address,
@@ -254,11 +262,11 @@ async function createDirectRequest(data, createdById) {
           fechaElaboracion: sampleData.fechaElaboracion
             ? new Date(`${sampleData.fechaElaboracion}T00:00:00.000Z`)
             : null,
-          status: "EN_COLA",
+          status: sampleStatus,
           history: {
             create: [{
               fromStatus: null,
-              toStatus: "EN_COLA",
+              toStatus: sampleStatus,
               changedBy: createdById,
               note: "Recepción de muestra",
             }],
@@ -271,6 +279,13 @@ async function createDirectRequest(data, createdById) {
             })),
           },
         },
+      });
+    }
+
+    if (data.externalSubmissionId) {
+      await tx.externalRequestSubmission.update({
+        where: { id: data.externalSubmissionId },
+        data: { requestId: request.id },
       });
     }
 
@@ -289,6 +304,32 @@ async function createDirectRequest(data, createdById) {
       },
     });
   });
+}
+
+// Análisis de una solicitud en espera, agrupados para precargar su cotización.
+async function getQuoteDraft(id) {
+  const request = await prisma.request.findUnique({
+    where: { id },
+    include: {
+      client: true,
+      samples: { include: { services: { include: { service: { select: { name: true, isActive: true } } } } } },
+    },
+  });
+  assertRequestQuotable(request, request?.clientId);
+
+  const items = new Map();
+  for (const link of request.samples.flatMap((sample) => sample.services)) {
+    const item = items.get(link.serviceId)
+      ?? { serviceId: link.serviceId, serviceName: link.service.name, isActive: link.service.isActive, quantity: 0 };
+    item.quantity += 1;
+    items.set(link.serviceId, item);
+  }
+  return {
+    requestId: request.id,
+    requestNumber: request.requestNumber,
+    clientId: request.clientId,
+    items: [...items.values()],
+  };
 }
 
 // Listar muestras por estado con información de solicitud y cliente
@@ -347,85 +388,6 @@ async function getSampleById(id, analystView = false) {
 }
 
 // Cambiar el estado de una muestra con validación de transición y creación de historial
-async function changeSampleStatus(sampleId, toStatus, userId, note) {
-  if (toStatus === 'TERMINADO') {
-    const err = new Error('Una muestra solo puede pasar a TERMINADO mediante «Emitir informe».');
-    err.statusCode = 400;
-    throw err;
-  }
-  const sample = await prisma.sample.findUnique({ where: { id: sampleId } });
-  if (!sample) {
-    const err = new Error("Muestra no encontrada");
-    err.statusCode = 404;
-    throw err;
-  }
-
-  assertReleased(sample.status);
-
-  // Reglas simples de transición (puedes endurecer luego)
-  const allowed = {
-    EN_COLA: ["EN_PROCESO"],
-    EN_PROCESO: ["LISTO_PARA_INFORME", "EN_COLA"],
-    LISTO_PARA_INFORME: ["EN_PROCESO"],
-    TERMINADO: [],
-  };
-
-  if (!allowed[sample.status].includes(toStatus)) {
-    const err = new Error(
-      `Transición inválida: ${sample.status} → ${toStatus}`,
-    );
-    err.statusCode = 400;
-    throw err;
-  }
-
-  if (toStatus === "LISTO_PARA_INFORME") {
-    const total = await prisma.sampleService.count({ where: { sampleId } });
-    if (total === 0) {
-      const err = new Error(
-        "No puedes pasar a LISTO_PARA_INFORME sin análisis asignados",
-      );
-      err.statusCode = 400;
-      throw err;
-    }
-
-    const pending = await prisma.sampleService.count({
-      where: { sampleId, status: { not: "DONE" } },
-    });
-
-    if (pending > 0) {
-      const err = new Error(
-        "No puedes pasar a LISTO_PARA_INFORME: hay análisis pendientes",
-      );
-      err.statusCode = 400;
-      throw err;
-    }
-  }
-
-  const updated = await prisma.sample.update({
-    where: { id: sampleId },
-    data: {
-      status: toStatus,
-      history: {
-        create: [
-          {
-            fromStatus: sample.status,
-            toStatus,
-            changedBy: userId,
-            note: note ?? null,
-          },
-        ],
-      },
-    },
-    include: {
-      request: { include: { client: true } },
-      history: { orderBy: { changedAt: "desc" } },
-    },
-  });
-
-  return updated;
-}
-
-// Obtener todas las muestras agrupadas por estado para vista Kanban
 async function getKanbanSamples() {
   const allSamples = await prisma.sample.findMany({
     where: { status: { in: RELEASED_SAMPLE_STATUSES } },
@@ -476,9 +438,9 @@ module.exports = {
   createDirectRequest,
   listSamplesByStatus,
   getSampleById,
-  changeSampleStatus,
   listRequests,
   getRequestById,
   getSamplesByRequestId,
   getKanbanSamples,
+  getQuoteDraft,
 };

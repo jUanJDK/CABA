@@ -46,12 +46,14 @@ async function checkIdentification(tx, cedula, excludeId) {
     `Posible RUC de persona natural: coincide con «${other.name}» (${other.cedula}). Revisa que no sea el mismo cliente.`);
 }
 
+async function createClientInTx(tx, data) {
+  const warnings = await checkIdentification(tx, data.cedula);
+  const client = await tx.client.create({ data });
+  return { ...client, warnings };
+}
+
 async function createClient(data) {
-  return prisma.$transaction(async (tx) => {
-    const warnings = await checkIdentification(tx, data.cedula);
-    const client = await tx.client.create({ data });
-    return { ...client, warnings };
-  });
+  return prisma.$transaction((tx) => createClientInTx(tx, data));
 }
 
 async function updateClient(id, data) {
@@ -67,4 +69,4 @@ async function updateClient(id, data) {
   });
 }
 
-module.exports = { listClients, createClient, updateClient };
+module.exports = { listClients, createClient, createClientInTx, updateClient };
