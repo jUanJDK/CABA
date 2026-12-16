@@ -40,3 +40,24 @@ body {
 
 /* ── Utilities kept for backwards compat ─────────────────────────────────── */
 .utm-option-active { background-color: #009933; }
+
+/* Alertas (SweetAlert2): mismo aspecto en todo el sistema.
+   Se antepone "div" o "button" para ganar a los estilos que la librería carga después. */
+div.swal2-popup:not(.swal2-toast) {
+  width: min(26rem, 92vw);
+  padding: 0 0 1.5rem;
+  border-radius: 1rem;
+  border-top: 6px solid var(--color-utm-green);
+  box-shadow: 0 20px 45px rgb(0 0 0 / 0.18);
+  font-family: 'Montserrat', sans-serif;
+}
+div.swal2-popup:not(.swal2-toast) .swal2-icon { margin: 1.5rem auto 0; font-size: 0.75rem; }
+div.swal2-popup:not(.swal2-toast) .swal2-title { padding: 1rem 1.5rem 0; font-size: 1.25rem; font-weight: 700; color: #1f2937; }
+div.swal2-popup:not(.swal2-toast) .swal2-html-container { margin: 0.5rem 1.5rem 0; font-size: 0.9rem; line-height: 1.5; color: #4b5563; }
+div.swal2-popup .swal2-actions { gap: 0.5rem; margin-top: 1.25rem; }
+div.swal2-popup button.swal2-styled { margin: 0; padding: 0.6rem 1.25rem; border-radius: 0.75rem; font-size: 0.875rem; font-weight: 600; }
+div.swal2-popup button.swal2-styled.swal2-cancel { background: #fff; color: #374151; border: 1px solid #d1d5db; }
+div.swal2-popup button.swal2-styled.swal2-cancel:hover { background: #f3f4f6; }
+div.swal2-popup button.swal2-styled:focus-visible { outline: 3px solid rgb(0 153 51 / 0.35); outline-offset: 2px; box-shadow: none; }
+div.swal2-popup .swal2-timer-progress-bar { background: var(--color-utm-green); }
+div.swal2-popup.swal2-toast { border-radius: 0.75rem; font-family: 'Montserrat', sans-serif; }
