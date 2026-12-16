@@ -16,6 +16,7 @@ import {
   Download,
 } from "lucide-react";
 import { requestService } from "../../services/requestService";
+import { downloadDocument } from "../../lib/downloadDocument";
 import { formatDate } from "../../lib/utils";
 import Button from "../../components/ui/Button";
 import Badge from "../../components/ui/Badge";
@@ -67,7 +68,7 @@ export default function RequestDetail() {
   const [request, setRequest] = useState(null);
   const [samples, setSamples] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [downloading, setDownloading] = useState('');
 
   const loadRequestData = useCallback(async () => {
     try {
@@ -89,28 +90,13 @@ export default function RequestDetail() {
     loadRequestData();
   }, [loadRequestData]);
 
-  const downloadRequestPdf = async () => {
-    setDownloadingPdf(true);
-    try {
-      const response = await requestService.downloadPdf(id);
-      const url = URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `solicitud-${request.requestNumber}.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
-    } catch (error) {
-      await Swal.fire({
-        icon: 'error',
-        title: 'No se pudo generar el PDF',
-        text: error.response?.data?.message || 'Inténtalo de nuevo más tarde.',
-        confirmButtonColor: '#009933',
-      });
-    } finally {
-      setDownloadingPdf(false);
-    }
+  const allFinished = samples.length > 0 && samples.every((s) => s.status === 'TERMINADO');
+
+  const download = async (kind, formato) => {
+    setDownloading(`${kind}-${formato}`);
+    const fetchFile = kind === 'informe' ? requestService.downloadReport : requestService.downloadRequestForm;
+    await downloadDocument(() => fetchFile(id, formato), `${kind}-${request.requestNumber}.${formato}`);
+    setDownloading('');
   };
 
   if (loading) {
@@ -434,11 +420,23 @@ export default function RequestDetail() {
       </div>
 
       {/* Botón para acciones adicionales */}
-      <div className="flex justify-end gap-3">
-        <Button onClick={downloadRequestPdf} disabled={downloadingPdf}>
-          <Download className="w-4 h-4 mr-2" />
-          {downloadingPdf ? 'Generando PDF...' : 'Descargar solicitud PDF'}
-        </Button>
+      <div className="flex flex-wrap items-center justify-end gap-4">
+        {['solicitud', 'informe'].map((kind) => (
+          <div key={kind} className="flex items-center gap-2">
+            <span className="text-sm font-medium" style={{ color: '#666666' }}>{kind === 'informe' ? 'Informe' : 'Solicitud'}</span>
+            {['pdf', 'docx'].map((formato) => (
+              <Button
+                key={formato}
+                onClick={() => download(kind, formato)}
+                disabled={Boolean(downloading) || (kind === 'informe' && !allFinished)}
+                title={kind === 'informe' && !allFinished ? 'Disponible cuando todas las muestras tengan el informe emitido' : undefined}
+              >
+                <Download className="w-4 h-4 mr-2" />
+                {downloading === `${kind}-${formato}` ? 'Generando...' : formato === 'pdf' ? 'PDF' : 'Word'}
+              </Button>
+            ))}
+          </div>
+        ))}
         <Button 
           variant="secondary" 
           onClick={() => navigate("/production")}

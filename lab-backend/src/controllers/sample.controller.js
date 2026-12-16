@@ -195,19 +195,6 @@ async function emitReport(req, res, next) {
   }
 }
 
-async function getReportPdf(req, res, next) {
-  try {
-    const { generateResultsReportPdf } = require('../services/resultsReport.service');
-    const { buffer, sampleCode } = await generateResultsReportPdf(req.params.id, { reviewerName: (await prisma.user.findUnique({ where: { id: req.user?.sub }, select: { fullName: true } }))?.fullName });
-    const filename = `informe-${sampleCode}.pdf`.replace(/[^a-zA-Z0-9._-]/g, '_');
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    res.send(buffer);
-  } catch (e) {
-    next(e);
-  }
-}
-
 async function getKanban(req, res, next) {
   try {
     const data = await getKanbanSamples();
@@ -259,4 +246,4 @@ async function getMyAnalyses(req, res, next) {
   } catch (e) { next(e); }
 }
 
-module.exports = { getSamples, getSample, getSampleServices, updateServiceStatus, patchNoReactivesUsed, postResult, emitReport, getReportPdf, getKanban, assignAnalista, getMyAnalyses };
+module.exports = { getSamples, getSample, getSampleServices, updateServiceStatus, patchNoReactivesUsed, postResult, emitReport, getKanban, assignAnalista, getMyAnalyses };

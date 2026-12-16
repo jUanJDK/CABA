@@ -8,8 +8,6 @@ import {
   Pencil,
   Trash2,
   X,
-  FileSignature,
-  Upload,
   AlertCircle
 } from "lucide-react";
 import { settingsService } from "../../services/settingsService";
@@ -35,9 +33,6 @@ export default function SettingsPage() {
   const [editingCategoria, setEditingCategoria] = useState(null);
   const [editNombreCategoria, setEditNombreCategoria] = useState("");
   const [savingCategoria, setSavingCategoria] = useState(false);
-
-  // Template Acuerdo
-  const [subiendoTemplate, setSubiendoTemplate] = useState(false);
 
   const loadSettings = useCallback(async () => {
     try {
@@ -221,44 +216,6 @@ export default function SettingsPage() {
         text: error.response?.data?.message || "No se pudo eliminar",
         confirmButtonColor: "#dc3545",
       });
-    }
-  };
-
-  const handleSubirTemplate = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    if (!file.name.endsWith('.pdf')) {
-      Swal.fire({ icon: 'error', title: 'Solo PDF', confirmButtonColor: '#009933' });
-      return;
-    }
-    const result = await Swal.fire({
-      icon: 'warning',
-      title: '¿Reemplazar template?',
-      text: 'El template actual será reemplazado por el nuevo archivo.',
-      showCancelButton: true,
-      confirmButtonColor: '#009933',
-      cancelButtonColor: '#666666',
-      confirmButtonText: 'Sí, reemplazar',
-      cancelButtonText: 'Cancelar',
-    });
-    if (!result.isConfirmed) return;
-
-    setSubiendoTemplate(true);
-    try {
-      await settingsService.subirTemplateAcuerdo(file);
-      await Swal.fire({
-        icon: 'success',
-        title: '¡Template actualizado!',
-        text: 'El nuevo acuerdo se usará en las próximas generaciones.',
-        confirmButtonColor: '#009933',
-        timer: 2500,
-        timerProgressBar: true,
-      });
-    } catch {
-      Swal.fire({ icon: 'error', title: 'Error', text: 'No se pudo subir el template', confirmButtonColor: '#dc3545' });
-    } finally {
-      setSubiendoTemplate(false);
-      e.target.value = '';
     }
   };
 
@@ -655,51 +612,6 @@ export default function SettingsPage() {
           </div>
         )}
 
-      </div>
-      {/* Tarjeta Template Acuerdo de Confidencialidad */}
-      <div className="bg-white rounded-2xl border p-6 shadow-sm" style={{ borderColor: '#E5E5E5' }}>
-        <div className="flex items-center gap-2 mb-4">
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: '#E8F5E9' }}>
-            <FileSignature className="w-4 h-4" style={{ color: '#009933' }} />
-          </div>
-          <div>
-            <h2 className="text-base font-semibold" style={{ color: '#333333' }}>
-              Template Acuerdo de Confidencialidad
-            </h2>
-            <p className="text-xs" style={{ color: '#666666' }}>
-              Sube el PDF actualizado cuando el gobierno emita una nueva versión
-            </p>
-          </div>
-        </div>
-
-        <div
-          className="rounded-xl p-4 mb-4 flex items-start gap-2"
-          style={{ backgroundColor: '#FFF9E8', border: '1px solid #FFCC3330' }}
-        >
-          <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" style={{ color: '#FFCC33' }} />
-          <p className="text-xs" style={{ color: '#996600' }}>
-            El PDF debe tener los campos vacíos donde irán los datos. Al subirlo reemplaza el template anterior permanentemente.
-          </p>
-        </div>
-
-        <label
-          className="flex items-center justify-center gap-3 w-full py-3 rounded-xl border-2 border-dashed cursor-pointer transition-all"
-          style={{ borderColor: subiendoTemplate ? '#009933' : '#E5E5E5' }}
-          onMouseEnter={(e) => e.currentTarget.style.borderColor = '#009933'}
-          onMouseLeave={(e) => { if (!subiendoTemplate) e.currentTarget.style.borderColor = '#E5E5E5'; }}
-        >
-          <Upload className="w-5 h-5" style={{ color: '#009933' }} />
-          <span className="text-sm font-medium" style={{ color: '#009933' }}>
-            {subiendoTemplate ? 'Subiendo...' : 'Seleccionar nuevo template PDF'}
-          </span>
-          <input
-            type="file"
-            accept=".pdf"
-            className="hidden"
-            onChange={handleSubirTemplate}
-            disabled={subiendoTemplate}
-          />
-        </label>
       </div>
     </div>
 

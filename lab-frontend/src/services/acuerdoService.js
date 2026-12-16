@@ -1,8 +1,8 @@
 import api from '../lib/axios';
 
 export const acuerdoService = {
-    generar: (quoteId) => {
-        return api.get(`/acuerdos/generar/${quoteId}`, { responseType: 'blob' });
+    generar: (quoteId, formato) => {
+        return api.get(`/acuerdos/generar/${quoteId}`, { params: { formato }, responseType: 'blob' });
     },
 
     marcarFirmado: (clientId) => {

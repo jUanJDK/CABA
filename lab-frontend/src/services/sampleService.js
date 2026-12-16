@@ -115,10 +115,6 @@ export const sampleService = {
     return await api.post(`/samples/${sampleId}/emit-report`);
   },
 
-  downloadResultsReport: async (sampleId) => {
-    return await api.get(`/samples/${sampleId}/report-pdf`, { responseType: 'blob' });
-  },
-
   assignAnalista: async (sampleServiceId, userId) => {
     return await api.patch(
       `/samples/sample-services/${sampleServiceId}/assign`,

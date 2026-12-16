@@ -23,6 +23,7 @@ import Badge from "../../components/ui/Badge";
 import { formatDate } from "../../lib/utils";
 import { FileSignature, ShieldCheck } from 'lucide-react';
 import { acuerdoService } from '../../services/acuerdoService';
+import { downloadDocument } from '../../lib/downloadDocument';
 
 const statusColors = {
   DRAFT: "bg-gray-100 text-gray-700 border-gray-200",
@@ -282,31 +283,10 @@ export default function QuoteDetail() {
     setTimeout(() => printWindow.close(), 500);
   };
 
-  const handleGenerarAcuerdo = async () => {
+  const handleGenerarAcuerdo = async (formato) => {
     setGenerandoAcuerdo(true);
-    try {
-      const response = await acuerdoService.generar(quote.id);
-      const blob = new Blob([response.data], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `acuerdo-${quote.quoteNumber}.pdf`;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch (error) {
-      let serverMessage = error.response?.data?.message;
-      if (!serverMessage && error.response?.data instanceof Blob) {
-        try {
-          const payload = JSON.parse(await error.response.data.text());
-          serverMessage = payload.message;
-        } catch {
-          // Muestra el mensaje de ayuda de abajo si la respuesta no trae JSON.
-        }
-      }
-      Swal.fire({ icon: 'error', title: 'No se pudo generar el acuerdo', text: serverMessage || 'No se pudo generar el acuerdo. Si falta la plantilla de confidencialidad, súbela en Ajustes > Acuerdo de confidencialidad.', confirmButtonColor: '#009933' });
-    } finally {
-      setGenerandoAcuerdo(false);
-    }
+    await downloadDocument(() => acuerdoService.generar(quote.id, formato), `acuerdo-${quote.quoteNumber}.${formato}`);
+    setGenerandoAcuerdo(false);
   };
 
   const handleMarcarFirmado = async () => {
@@ -475,19 +455,20 @@ export default function QuoteDetail() {
               </Button>
             )}
 
-            {/* Botón generar acuerdo — siempre visible en DRAFT */}
-            {quote.status === 'DRAFT' && (
+            {/* Acuerdo en PDF o Word: disponible también después de aceptar */}
+            {quote.status !== 'CANCELLED' && ['pdf', 'docx'].map((formato) => (
               <Button
-                onClick={handleGenerarAcuerdo}
+                key={formato}
+                onClick={() => handleGenerarAcuerdo(formato)}
                 disabled={generandoAcuerdo}
                 variant="secondary"
                 className="shadow-sm"
                 style={{ borderColor: '#009933', color: '#009933' }}
               >
                 <FileSignature className="w-4 h-4 mr-2" />
-                {generandoAcuerdo ? 'Generando...' : 'Generar Acuerdo'}
+                {generandoAcuerdo ? 'Generando...' : `Acuerdo ${formato === 'pdf' ? 'PDF' : 'Word'}`}
               </Button>
-            )}
+            ))}
 
             {/* Botón marcar firmado — solo si no está firmado */}
             {quote.status === 'DRAFT' && !quote.acuerdoFirmado && (

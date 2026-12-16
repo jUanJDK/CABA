@@ -466,7 +466,7 @@ async function convertDocxToPdf(docxPath, outputDirectory) {
   return fs.promises.readFile(pdfPath);
 }
 
-async function generateRequestPdf(id) {
+async function generateRequestPdf(id, { format = 'pdf' } = {}) {
   const numericId = Number.parseInt(id, 10);
   if (!Number.isInteger(numericId)) {
     const err = new Error('ID de solicitud inválido');
@@ -532,7 +532,9 @@ async function generateRequestPdf(id) {
   const temporaryDirectory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'caba-request-'));
   try {
     const docxPath = path.join(temporaryDirectory, `solicitud-${request.requestNumber}.docx`);
-    await fs.promises.writeFile(docxPath, await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
+    const docx = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+    if (format === 'docx') return { buffer: docx, generatedBy: 'plantilla', requestNumber: request.requestNumber };
+    await fs.promises.writeFile(docxPath, docx);
     try {
       return { buffer: await convertDocxToPdf(docxPath, temporaryDirectory), generatedBy: 'libreoffice', requestNumber: request.requestNumber };
     } catch (error) {

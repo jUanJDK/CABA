@@ -18,31 +18,12 @@ const storageFirmado = multer.diskStorage({
     }
 });
 
-// Multer para el template (temporal)
-const storageTemplate = multer.diskStorage({
-    destination: (req, file, cb) => {
-        const dir = path.join(__dirname, '../../uploads/templates');
-        fs.mkdirSync(dir, { recursive: true });
-        cb(null, dir);
-    },
-    filename: (req, file, cb) => cb(null, `acuerdo_tmp_${Date.now()}.pdf`)
-});
-
 const uploadFirmado = multer({
     storage: storageFirmado,
     limits: { fileSize: 10 * 1024 * 1024 },
     fileFilter: (req, file, cb) => {
         const valid = /pdf|docx|doc/.test(path.extname(file.originalname).toLowerCase());
         cb(null, valid ? true : new Error('Solo PDF o Word'));
-    }
-});
-
-const uploadTemplate = multer({
-    storage: storageTemplate,
-    limits: { fileSize: 10 * 1024 * 1024 },
-    fileFilter: (req, file, cb) => {
-        const valid = /pdf/.test(path.extname(file.originalname).toLowerCase());
-        cb(null, valid ? true : new Error('Solo PDF'));
     }
 });
 
@@ -53,6 +34,5 @@ router.get('/generar/:quoteId', ctrl.generarAcuerdo);
 router.get('/cliente/:clientId', ctrl.getAcuerdosByCliente);
 router.patch('/firmar/:clientId', ctrl.marcarFirmado);
 router.post('/archivo/:acuerdoId', uploadFirmado.single('archivo'), ctrl.subirArchivoFirmado);
-router.post('/template', uploadTemplate.single('template'), ctrl.subirTemplate);
 
 module.exports = router;

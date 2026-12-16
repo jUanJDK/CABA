@@ -89,5 +89,7 @@ export const requestService = {
 
   getQuoteDraft: async (id) => api.get(`/requests/${id}/quote-draft`),
 
-  downloadPdf: async (id) => api.get(`/requests/${id}/pdf`, { responseType: 'blob' }),
+  downloadRequestForm: async (id, formato) => api.get(`/requests/${id}/pdf`, { params: { formato }, responseType: 'blob' }),
+
+  downloadReport: async (id, formato) => api.get(`/requests/${id}/report`, { params: { formato }, responseType: 'blob' }),
 };

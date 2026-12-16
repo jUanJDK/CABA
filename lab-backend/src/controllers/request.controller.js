@@ -7,6 +7,8 @@ const {
   getQuoteDraft,
 } = require("../services/request.service");
 const { generateRequestPdf } = require("../services/requestDocument.service");
+const { generateResultsReport } = require("../services/resultsReport.service");
+const { requestedFormat, sendDocument } = require("../services/documentFormat");
 
 async function postDirectRequest(req, res, next) {
   const parsed = createDirectRequestSchema.safeParse(req.body);
@@ -79,11 +81,19 @@ async function getRequestSamples(req, res, next) {
 
 async function getRequestPdf(req, res, next) {
   try {
-    const { buffer, requestNumber } = await generateRequestPdf(req.params.id);
-    const filename = `solicitud-${requestNumber}.pdf`.replace(/[^a-zA-Z0-9._-]/g, '_');
-    res.setHeader("Content-Type", "application/pdf");
-    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
-    res.send(buffer);
+    const format = requestedFormat(req);
+    const { buffer, requestNumber } = await generateRequestPdf(req.params.id, { format });
+    sendDocument(res, buffer, `solicitud-${requestNumber}`, format);
+  } catch (e) {
+    next(e);
+  }
+}
+
+async function getRequestReport(req, res, next) {
+  try {
+    const format = requestedFormat(req);
+    const { buffer, requestNumber } = await generateResultsReport(req.params.id, { format });
+    sendDocument(res, buffer, `informe-${requestNumber}`, format);
   } catch (e) {
     next(e);
   }
@@ -101,6 +111,7 @@ async function getRequestQuoteDraft(req, res, next) {
 
 module.exports = {
   getRequestQuoteDraft,
+  getRequestReport,
   postDirectRequest,
   getRequests,
   getRequestById,

@@ -1,11 +1,7 @@
 const { prisma } = require('../db/prisma');
-const { PDFDocument, StandardFonts } = require('pdf-lib');
-const path = require('path');
-const fs = require('fs');
-const multer = require('multer');
 const { generateAcuerdoPdf } = require('../services/acuerdoDocument.service');
+const { requestedFormat, sendDocument } = require('../services/documentFormat');
 
-const TEMPLATE_PATH = path.join(__dirname, '../../uploads/templates/acuerdo.pdf');
 
 async function generarCodigo() {
     const ultimo = await prisma.acuerdoConfidencialidad.findFirst({
@@ -47,18 +43,16 @@ async function generarAcuerdo(req, res, next) {
             day: '2-digit', month: '2-digit', year: 'numeric'
         });
 
-        const pdfBytes = await generateAcuerdoPdf({
+        const format = requestedFormat(req);
+        const buffer = await generateAcuerdoPdf({
             codigo: acuerdo.codigo,
             fechaEmision: fecha,
             usuarioNombre: quote.client.name,
             usuarioCedula: quote.client.cedula,
             laboratorioNombre: acuerdo.creadoPor,
             laboratorioCargo: 'Resp. de Laboratorios CABA',
-        });
-
-        res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `attachment; filename="acuerdo-${acuerdo.codigo}.pdf"`);
-        res.send(Buffer.from(pdfBytes));
+        }, { format });
+        sendDocument(res, buffer, `acuerdo-${acuerdo.codigo}`, format);
 
     } catch (e) { next(e); }
 }
@@ -97,14 +91,4 @@ async function subirArchivoFirmado(req, res, next) {
     } catch (e) { next(e); }
 }
 
-async function subirTemplate(req, res, next) {
-    try {
-        if (!req.file) return res.status(400).json({ message: 'No se subió archivo' });
-        const destPath = TEMPLATE_PATH;
-        fs.mkdirSync(path.dirname(destPath), { recursive: true });
-        fs.renameSync(req.file.path, destPath);
-        res.json({ message: 'Template actualizado correctamente' });
-    } catch (e) { next(e); }
-}
-
-module.exports = { generarAcuerdo, marcarFirmado, getAcuerdosByCliente, subirArchivoFirmado, subirTemplate };
+module.exports = { generarAcuerdo, marcarFirmado, getAcuerdosByCliente, subirArchivoFirmado };

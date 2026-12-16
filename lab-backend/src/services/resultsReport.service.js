@@ -19,6 +19,10 @@ function formatDate(value) {
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '';
   const pad = (n) => String(n).padStart(2, '0');
+  // Las fechas sin hora llegan a medianoche UTC: se leen en UTC para no restar un día.
+  if (d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0) {
+    return `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`;
+  }
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
@@ -86,40 +90,42 @@ function fillBody(documentXml, tables) {
   return documentXml.slice(0, start) + rendered.join('<w:p/>') + documentXml.slice(end);
 }
 
-async function generateResultsReportPdf(sampleId, { reviewerName } = {}) {
-  const id = Number.parseInt(sampleId, 10);
-  if (!Number.isInteger(id)) {
-    const err = new Error('ID de muestra inválido');
+// Informe de una solicitud completa: una tabla por análisis y una fila por muestra.
+async function generateResultsReport(requestId, { format = 'pdf' } = {}) {
+  const id = Number(requestId);
+  if (!Number.isInteger(id) || id <= 0) {
+    const err = new Error('ID de solicitud inválido');
     err.statusCode = 400;
     throw err;
   }
-  const sample = await prisma.sample.findUnique({
+  const request = await prisma.request.findUnique({
     where: { id },
     include: {
-      request: {
+      client: true,
+      externalSubmission: { select: { sampleType: true } },
+      samples: {
+        orderBy: { id: 'asc' },
         include: {
-          client: true,
-          samples: {
-            orderBy: { createdAt: 'asc' },
-            include: {
-              services: {
-                orderBy: [{ createdAt: 'asc' }, { repeticion: 'asc' }],
-                include: { service: { select: { name: true } }, result: true },
-              },
-            },
+          services: {
+            orderBy: [{ createdAt: 'asc' }, { repeticion: 'asc' }],
+            include: { service: { select: { name: true } }, result: true },
           },
+          history: { where: { toStatus: 'TERMINADO' }, orderBy: { changedAt: 'desc' }, take: 1 },
         },
       },
-      history: { where: { toStatus: 'TERMINADO' }, orderBy: { changedAt: 'desc' }, take: 1 },
     },
   });
-  if (!sample) {
-    const err = new Error('Muestra no encontrada');
+  if (!request) {
+    const err = new Error('Solicitud no encontrada');
     err.statusCode = 404;
     throw err;
   }
-  if (sample.status !== 'TERMINADO') {
-    const err = new Error('El informe de resultados solo está disponible cuando la muestra tiene el informe emitido.');
+  const { samples } = request;
+  const pending = samples.filter((s) => s.status !== 'TERMINADO');
+  if (!samples.length || pending.length) {
+    const err = new Error(samples.length
+      ? `El informe se genera cuando todas las muestras tienen el informe emitido. Faltan: ${pending.map((s) => s.sampleName || s.sampleCode).join(', ')}.`
+      : 'La solicitud no tiene muestras.');
     err.statusCode = 400;
     throw err;
   }
@@ -129,21 +135,27 @@ async function generateResultsReportPdf(sampleId, { reviewerName } = {}) {
     throw err;
   }
 
-  const { request } = sample;
-  const samples = request.samples;
+  // El revisor es quien emitió el último informe, no quien descarga.
+  const lastIssue = samples.flatMap((s) => s.history).sort((a, b) => b.changedAt - a.changedAt)[0];
+  const reviewer = lastIssue
+    ? await prisma.user.findUnique({ where: { id: lastIssue.changedBy }, select: { fullName: true } })
+    : null;
+
   const analyses = samples.flatMap((s) => s.services);
   const startedDates = analyses.map((a) => a.startedAt).filter(Boolean).sort((a, b) => a - b);
   const receivedDates = samples.map((s) => s.receivedAt).filter(Boolean).sort((a, b) => a - b);
+  // Si las muestras tienen datos distintos, el encabezado los lista todos.
+  const distinct = (field) => [...new Set(samples.map((s) => s[field]).filter(Boolean))].join('; ');
   const values = {
     cliente: request.solicitanteNombre ?? request.client.name,
-    fecha_recibido: formatDate(receivedDates[0]),
+    fecha_recibido: formatDate(request.fechaRecepcion ?? receivedDates[0]),
     fecha_analisis: formatDate(startedDates[0]),
-    fecha_reporte: formatDate(sample.history[0]?.changedAt ?? new Date()),
+    fecha_reporte: formatDate(lastIssue?.changedAt ?? new Date()),
     direccion: request.solicitanteDireccion ?? request.client.address ?? '',
-    muestra: request.tipoMuestra ?? sample.sampleName ?? '',
-    cantidad: sample.cantidadRecibida ?? '',
-    objetivo: sample.objetivoAnalisis ?? '',
-    revisor: reviewerName ?? '',
+    muestra: request.tipoMuestra ?? request.externalSubmission?.sampleType ?? distinct('sampleName'),
+    cantidad: distinct('cantidadRecibida') || request.cantidadPorEnvase || '',
+    objetivo: distinct('objetivoAnalisis') || request.temaInvestigacion || '',
+    revisor: reviewer?.fullName ?? '',
   };
 
   const zip = await JSZip.loadAsync(await fs.promises.readFile(TEMPLATE_PATH));
@@ -155,8 +167,10 @@ async function generateResultsReportPdf(sampleId, { reviewerName } = {}) {
 
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'caba-informe-'));
   try {
-    const docxPath = path.join(dir, `informe-${sample.sampleCode}.docx`);
-    await fs.promises.writeFile(docxPath, await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
+    const docxPath = path.join(dir, `informe-${request.requestNumber}.docx`);
+    const docx = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+    if (format === 'docx') return { buffer: docx, requestNumber: request.requestNumber };
+    await fs.promises.writeFile(docxPath, docx);
     let buffer;
     try {
       buffer = await convertDocxToPdf(docxPath, dir);
@@ -166,10 +180,10 @@ async function generateResultsReportPdf(sampleId, { reviewerName } = {}) {
       err.cause = error;
       throw err;
     }
-    return { buffer, sampleCode: sample.sampleCode };
+    return { buffer, requestNumber: request.requestNumber };
   } finally {
     await fs.promises.rm(dir, { recursive: true, force: true });
   }
 }
 
-module.exports = { generateResultsReportPdf, buildTables, fillBody, fillMarkers, formatResult };
+module.exports = { generateResultsReport, buildTables, fillBody, fillMarkers, formatResult };

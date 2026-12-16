@@ -10,7 +10,6 @@ import {
   CheckCircle,
   Clock,
   FlaskConical,
-  Download,
 } from "lucide-react";
 import { sampleService } from "../../services/sampleService";
 import SampleAnalysesTable from "../../components/samples/SampleAnalysesTable";
@@ -18,14 +17,8 @@ import ResultFormModal from "../../components/samples/ResultFormModal";
 import Button from "../../components/ui/Button";
 import Badge from "../../components/ui/Badge";
 import { formatDate } from "../../lib/utils";
-import { PDFDownloadLink } from "@react-pdf/renderer";
-import { settingsService } from "../../services/settingsService";
-import SampleReportPDF from "../../components/samples/SampleReportPDF";
 import Swal from "sweetalert2";
 import { useAuthStore } from "../../store/authStore";
-import { generateSampleDocx } from "../../components/samples/SampleReportDOCX";
-import utmLogo from "../../assets/logos/utm.png";
-import cabaLogo from "../../assets/logos/logocaba.png";
 
 const statusLabels = {
   EN_COLA: "En Cola",
@@ -50,7 +43,6 @@ export default function SampleDetail() {
   const [loading, setLoading] = useState(true);
   const [selectedAnalysis, setSelectedAnalysis] = useState(null);
   const [showResultModal, setShowResultModal] = useState(false);
-  const [labInfo, setLabInfo] = useState(null);
   const { user } = useAuthStore();
 
   const loadSampleData = useCallback(async () => {
@@ -68,14 +60,6 @@ export default function SampleDetail() {
         setAnalyses(allAnalyses);
       }
 
-      if (user?.role === "ADMIN") {
-        try {
-          const labInfoRes = await settingsService.getLabInfo();
-          setLabInfo(labInfoRes);
-        } catch {
-          // La información del laboratorio solo se usa en documentos de ADMIN.
-        }
-      }
     } catch {
       await Swal.fire({
         icon: "error",
@@ -169,35 +153,6 @@ export default function SampleDetail() {
       });
     }
   };
-
-  const handleDownloadResultsReport = async () => {
-    try {
-      const response = await sampleService.downloadResultsReport(id);
-      const url = window.URL.createObjectURL(new Blob([response.data], { type: "application/pdf" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `informe-resultados-${sample.sampleCode}.pdf`;
-      link.click();
-      window.URL.revokeObjectURL(url);
-    } catch (error) {
-      let message = "No se pudo generar el informe de resultados.";
-      try {
-        message = JSON.parse(await error.response.data.text()).message || message;
-      } catch { /* respuesta sin mensaje legible */ }
-      await Swal.fire({ icon: "error", title: "Error", text: message });
-    }
-  };
-
-  const handleDownloadDocx = async () => {
-    await generateSampleDocx({
-      sample,
-      analyses,
-      labInfo,
-      utmLogoUrl: utmLogo,
-      cabaLogoUrl: cabaLogo,
-    });
-  };
-
 
   if (loading) {
     return (
@@ -348,48 +303,15 @@ export default function SampleDetail() {
                 )}
               </div>
             )}
-            {sample.status === "TERMINADO" && labInfo && (
+            {sample.status === "TERMINADO" && user?.role === "ADMIN" && sample.requestId && (
               <Button
                 variant="secondary"
-                onClick={handleDownloadDocx}
+                onClick={() => navigate(`/requests/${sample.requestId}`)}
                 className="shadow-sm"
               >
-                <Download className="w-4 h-4 mr-2" />
-                Descargar Word
+                <FileText className="w-4 h-4 mr-2" />
+                Ir a la solicitud para descargar el informe
               </Button>
-            )}
-            {sample.status === "TERMINADO" && user?.role === "ADMIN" && (
-              <Button
-                variant="secondary"
-                onClick={handleDownloadResultsReport}
-                className="shadow-sm"
-              >
-                <Download className="w-4 h-4 mr-2" />
-                Informe de resultados (PDF)
-              </Button>
-            )}
-            {sample.status === "TERMINADO" && labInfo && user?.role === "ADMIN" && (
-              <PDFDownloadLink
-                document={
-                  <SampleReportPDF
-                    sample={sample}
-                    analyses={analyses}
-                    labInfo={labInfo}
-                  />
-                }
-                fileName={`informe-${sample.sampleCode}.pdf`}
-              >
-                {({ loading: pdfLoading }) => (
-                  <Button
-                    variant="secondary"
-                    disabled={pdfLoading}
-                    className="shadow-sm"
-                  >
-                    <Download className="w-4 h-4 mr-2" />
-                    {pdfLoading ? "Generando..." : "Descargar PDF"}
-                  </Button>
-                )}
-              </PDFDownloadLink>
             )}
           </div>
         </div>

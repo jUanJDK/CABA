@@ -45,7 +45,7 @@ function blankValues({ codigo, fechaEmision, usuarioNombre, usuarioCedula, labor
   ];
 }
 
-async function generateAcuerdoPdf(data) {
+async function generateAcuerdoPdf(data, { format = 'pdf' } = {}) {
   if (!fs.existsSync(TEMPLATE_PATH)) {
     const err = new Error('No se encuentra la plantilla del acuerdo de confidencialidad (templates/acuerdo_confidencialidad.docx).');
     err.statusCode = 500;
@@ -59,7 +59,9 @@ async function generateAcuerdoPdf(data) {
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'caba-acuerdo-'));
   try {
     const docxPath = path.join(dir, 'acuerdo.docx');
-    await fs.promises.writeFile(docxPath, await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
+    const docx = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+    if (format === 'docx') return docx;
+    await fs.promises.writeFile(docxPath, docx);
     try {
       return await convertDocxToPdf(docxPath, dir);
     } catch (error) {
