@@ -56,6 +56,7 @@ model Service {
   code          String   @unique
   area          String?
   name          String
+  method        String?
   priceExternal Decimal
   priceStudent  Decimal
   isActive      Boolean  @default(true)
@@ -368,6 +369,8 @@ model Result {
   resultText    String?
   resultNumber  Decimal?
   unit          String?
+  resultNumber2 Decimal?
+  unit2         String?
   isFinal       Boolean  @default(false)
   observaciones String?
 

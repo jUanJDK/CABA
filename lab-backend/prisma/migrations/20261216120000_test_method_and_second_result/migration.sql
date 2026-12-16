@@ -1,0 +1,3 @@
+ALTER TABLE "Service" ADD COLUMN "method" TEXT;
+ALTER TABLE "Result" ADD COLUMN "resultNumber2" DECIMAL(65,30),
+ADD COLUMN "unit2" TEXT;

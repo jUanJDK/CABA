@@ -10,6 +10,8 @@ export default function ResultFormModal({ isOpen, onClose, analysis, onSave, ask
     resultText: "",
     resultNumber: "",
     unit: "",
+    resultNumber2: "",
+    unit2: "",
     isFinal: true,
     observaciones: "",
   });
@@ -44,6 +46,15 @@ export default function ResultFormModal({ isOpen, onClose, analysis, onSave, ask
         "Debes ingresar al menos un resultado (texto o numérico)";
     }
 
+    if (formData.resultNumber2) {
+      const unit2 = formData.unit2.trim().toLowerCase();
+      if (!formData.resultNumber) {
+        newErrors.result = "Para el segundo resultado primero ingresa el primero";
+      } else if (!unit2 || unit2 === formData.unit.trim().toLowerCase()) {
+        newErrors.result = "El segundo resultado necesita una unidad distinta a la del primero";
+      }
+    }
+
     if (needsAnswer && !usedReactives) {
       newErrors.reactives = "Indica si usaste reactivos";
     }
@@ -66,6 +77,8 @@ export default function ResultFormModal({ isOpen, onClose, analysis, onSave, ask
       data.append('resultText', formData.resultText || '');
       data.append('resultNumber', formData.resultNumber || '');
       data.append('unit', formData.unit || '');
+      data.append('resultNumber2', formData.resultNumber2 || '');
+      data.append('unit2', formData.unit2 || '');
       data.append('isFinal', formData.isFinal);
       data.append('observaciones', formData.observaciones || '');
 
@@ -213,8 +226,34 @@ export default function ResultFormModal({ isOpen, onClose, analysis, onSave, ask
             value={formData.unit}
             onChange={handleChange}
             placeholder="Ej: mg/L, %, etc."
+            list="unidades-resultado"
           />
         </div>
+
+        {/* Segundo resultado del mismo análisis; sale en otra tabla del informe */}
+        <div className="grid grid-cols-2 gap-4">
+          <Input
+            label="Segundo resultado (opcional)"
+            type="number"
+            name="resultNumber2"
+            value={formData.resultNumber2}
+            onChange={handleChange}
+            step="any"
+          />
+
+          <Input
+            label="Unidad del segundo"
+            name="unit2"
+            value={formData.unit2}
+            onChange={handleChange}
+            placeholder="Ej: % base húmeda"
+            list="unidades-resultado"
+          />
+        </div>
+        <datalist id="unidades-resultado">
+          <option value="% base seca" />
+          <option value="% base húmeda" />
+        </datalist>
 
         {/* Error de resultado */}
         {errors.result && (

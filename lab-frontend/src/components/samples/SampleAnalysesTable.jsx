@@ -454,6 +454,11 @@ export default function SampleAnalysesTable({
                             >
                               {analysis.result.resultNumber}{" "}
                               {analysis.result.unit || ""}
+                              {analysis.result.resultNumber2 && (
+                                <span className="block">
+                                  {analysis.result.resultNumber2} {analysis.result.unit2}
+                                </span>
+                              )}
                             </p>
                           </div>
                         )}

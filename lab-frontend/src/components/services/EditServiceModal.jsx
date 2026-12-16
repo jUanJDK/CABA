@@ -20,6 +20,7 @@ export default function EditServiceModal({ isOpen, onClose, service, onSaved }) 
   const [formData, setFormData] = useState({
     code: '',
     name: '',
+    method: '',
     priceExternal: '',
     priceStudent: '',
     isActive: true
@@ -33,6 +34,7 @@ export default function EditServiceModal({ isOpen, onClose, service, onSaved }) 
       setFormData({
         code: service.code,
         name: service.name,
+        method: service.method,
         priceExternal: service.priceExternal,
         priceStudent: service.priceStudent,
         isActive: service.isActive
@@ -147,6 +149,15 @@ export default function EditServiceModal({ isOpen, onClose, service, onSaved }) 
               placeholder="Ej: Análisis de pH"
             />
           </div>
+
+          <Input
+            label="Método de ensayo"
+            name="method"
+            value={formData.method || ''}
+            onChange={handleChange}
+            maxLength={200}
+            placeholder="Ej: ANKOM-AOAC 973.18"
+          />
 
           {/* Precios */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

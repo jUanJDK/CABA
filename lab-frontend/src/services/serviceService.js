@@ -7,6 +7,7 @@ const adaptServiceFromBackend = (backendService) => {
     code: backendService.code,
     area: backendService.area || '',
     name: backendService.name,
+    method: backendService.method || '',
     priceExternal: parseFloat(backendService.priceExternal) || 0,
     priceStudent: parseFloat(backendService.priceStudent) || 0,
     description: backendService.description || '',
@@ -47,6 +48,7 @@ export const serviceService = {
     const cleanData = {
       area: data.area,
       name: data.name,
+      method: data.method || null,
       priceExternal: data.priceExternal.toString(),
       priceStudent: data.priceStudent.toString(),
       description: data.description || undefined,

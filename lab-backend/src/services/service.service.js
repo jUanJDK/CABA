@@ -55,6 +55,7 @@ async function createService(data) {
             area: data.area,
             code,
             name: data.name,
+            method: data.method || null,
             priceExternal: String(data.priceExternal),
             priceStudent: String(data.priceStudent),
             isActive: data.isActive,

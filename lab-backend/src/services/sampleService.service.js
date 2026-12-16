@@ -121,7 +121,21 @@ async function updateSampleServiceStatus(id, status, changedByUserId) {
 async function upsertResult(sampleServiceId, payload, userId, files = []) {
   return prisma.$transaction(async (tx) => {
     const ss = await lockMutableSampleService(tx, sampleServiceId);
+    const second = payload.resultNumber2 != null && payload.resultNumber2 !== ""
+      ? String(payload.resultNumber2)
+      : null;
+    if (second !== null) {
+      const normalize = (value) => String(value || '').trim().toLowerCase();
+      if (payload.resultNumber == null || payload.resultNumber === "") {
+        throw requestError('Para registrar un segundo resultado primero ingresa el primero.', 400);
+      }
+      if (!normalize(payload.unit2) || normalize(payload.unit2) === normalize(payload.unit)) {
+        throw requestError('El segundo resultado necesita una unidad distinta a la del primero.', 400);
+      }
+    }
     const data = {
+      resultNumber2: second,
+      unit2: second !== null ? payload.unit2.trim() : null,
       resultText: payload.resultText ?? null,
       resultNumber:
         payload.resultNumber != null && payload.resultNumber !== ""

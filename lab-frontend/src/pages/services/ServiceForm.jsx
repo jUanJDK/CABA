@@ -32,6 +32,7 @@ export default function ServiceForm() {
     code: '',
     area: '',
     name: '',
+    method: '',
     priceExternal: '',
     priceStudent: '',
     description: '',
@@ -250,6 +251,18 @@ export default function ServiceForm() {
             icon={FileText}
             placeholder="Ej: Análisis de pH"
           />
+        </div>
+
+        <div>
+          <Input
+            label="Método de ensayo"
+            name="method"
+            value={formData.method || ''}
+            onChange={handleChange}
+            maxLength={200}
+            placeholder="Ej: ANKOM-AOAC 973.18"
+          />
+          <p className="text-xs text-gray-500 mt-1">Se imprime en el informe debajo de la tabla de este análisis.</p>
         </div>
 
         {/* Precios */}

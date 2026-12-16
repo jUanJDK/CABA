@@ -27,11 +27,16 @@ function formatDate(value) {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
+const hasNumber = (value) => value !== null && value !== undefined;
+
+// En el informe los valores numéricos van siempre con 4 decimales.
+function formatNumber(value) {
+  return Number(value).toFixed(4).replace('.', ',');
+}
+
 function formatResult(result) {
   if (!result) return '';
-  if (result.resultNumber !== null && result.resultNumber !== undefined) {
-    return String(result.resultNumber).replace('.', ',');
-  }
+  if (hasNumber(result.resultNumber)) return formatNumber(result.resultNumber);
   return result.resultText ?? '';
 }
 
@@ -41,32 +46,40 @@ function fillMarkers(xml, values) {
   ));
 }
 
-// Agrupa los análisis por servicio: una tabla por servicio, una fila por muestra
-// (tratamiento) y una columna por repetición (1 a 3).
+// Una tabla por servicio y unidad (p. ej. base seca y base húmeda), una fila por
+// muestra (tratamiento) y una columna por repetición (1 a 3).
 function buildTables(samples) {
-  const byService = new Map();
-  for (const sample of samples) {
-    for (const analysis of sample.services) {
-      if (!analysis.result) continue;
-      if (!byService.has(analysis.serviceId)) {
-        byService.set(analysis.serviceId, {
-          name: analysis.service.name,
-          unit: analysis.result.unit || '',
-          rows: new Map(),
-        });
-      }
-      const table = byService.get(analysis.serviceId);
-      if (!table.unit && analysis.result.unit) table.unit = analysis.result.unit;
-      if (!table.rows.has(sample.id)) {
-        table.rows.set(sample.id, { label: sample.sampleName || sample.sampleCode, values: [] });
-      }
-      const index = analysis.repeticion - 1;
-      if (index >= 0 && index < MAX_REPETITIONS) {
-        table.rows.get(sample.id).values[index] = formatResult(analysis.result);
+  const tables = new Map();
+  const add = (sample, analysis, unit, value) => {
+    const key = `${analysis.serviceId}|${String(unit || '').trim().toLowerCase()}`;
+    if (!tables.has(key)) {
+      tables.set(key, {
+        name: analysis.service.name,
+        method: analysis.service.method || '',
+        unit: String(unit || '').trim(),
+        rows: new Map(),
+      });
+    }
+    const { rows } = tables.get(key);
+    if (!rows.has(sample.id)) {
+      rows.set(sample.id, { label: sample.sampleName || sample.sampleCode, values: [] });
+    }
+    const index = analysis.repeticion - 1;
+    if (index >= 0 && index < MAX_REPETITIONS) rows.get(sample.id).values[index] = value;
+  };
+
+  // Primero todos los primeros resultados y después los segundos, para ordenar las tablas.
+  for (const second of [false, true]) {
+    for (const sample of samples) {
+      for (const analysis of sample.services) {
+        const { result } = analysis;
+        if (!result) continue;
+        if (!second) add(sample, analysis, result.unit, formatResult(result));
+        else if (hasNumber(result.resultNumber2)) add(sample, analysis, result.unit2, formatNumber(result.resultNumber2));
       }
     }
   }
-  return [...byService.values()].map((t) => ({ ...t, rows: [...t.rows.values()] }));
+  return [...tables.values()].map((t) => ({ ...t, rows: [...t.rows.values()] }));
 }
 
 function fillBody(documentXml, tables) {
@@ -86,7 +99,11 @@ function fillBody(documentXml, tables) {
       r2: row.values[1] ?? '',
       r3: row.values[2] ?? '',
     })).join('');
-    return fillMarkers(block.replace(rowMatch[0], rows), { servicio: table.name, unidad: table.unit });
+    const filled = fillMarkers(block.replace(rowMatch[0], rows), { servicio: table.name, unidad: table.unit });
+    if (!table.method) return filled;
+    // La línea del método usa la misma letra que las filas de la tabla, sin negrita.
+    const style = (rowMatch[0].match(/<w:r>\s*(<w:rPr>[\s\S]*?<\/w:rPr>)/)?.[1] ?? '').replace(/<w:b(Cs)?\/>/g, '');
+    return `${filled}<w:p><w:r>${style}<w:t>${escapeXml(`Método de ensayo: ${table.method}`)}</w:t></w:r></w:p>`;
   });
   return documentXml.slice(0, start) + rendered.join('<w:p/>') + documentXml.slice(end);
 }
@@ -109,7 +126,7 @@ async function generateResultsReport(requestId, { format = 'pdf' } = {}) {
         include: {
           services: {
             orderBy: [{ createdAt: 'asc' }, { repeticion: 'asc' }],
-            include: { service: { select: { name: true } }, result: true },
+            include: { service: { select: { name: true, method: true } }, result: true },
           },
           history: { where: { toStatus: 'TERMINADO' }, orderBy: { changedAt: 'desc' }, take: 1 },
         },
@@ -153,6 +170,7 @@ async function generateResultsReport(requestId, { format = 'pdf' } = {}) {
     fecha_analisis: formatDate(startedDates[0]),
     fecha_reporte: formatDate(lastIssue?.changedAt ?? new Date()),
     direccion: requesterData(request).solicitanteDireccion ?? '',
+    telefono: requesterData(request).solicitanteTelefono ?? '',
     muestra: request.tipoMuestra ?? request.externalSubmission?.sampleType ?? distinct('sampleName'),
     cantidad: distinct('cantidadRecibida') || request.cantidadPorEnvase || '',
     objetivo: distinct('objetivoAnalisis') || request.temaInvestigacion || '',
