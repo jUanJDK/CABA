@@ -1,5 +1,5 @@
 const { createServiceSchema, updateServiceSchema } = require("../validators/service.schema");
-const { listServices, createService, updateService } = require("../services/service.service");
+const { listServices, createService, updateService, deleteService } = require("../services/service.service");
 
 async function getServices(req, res, next) {
   try {
@@ -25,4 +25,11 @@ async function putService(req, res, next) {
   } catch (e) { next(e); }
 }
 
-module.exports = { getServices, postService, putService };
+async function removeService(req, res, next) {
+  try {
+    await deleteService(req.params.id);
+    res.status(204).end();
+  } catch (e) { next(e); }
+}
+
+module.exports = { getServices, postService, putService, removeService };

@@ -13,6 +13,8 @@ import Badge from "../ui/Badge";
 import Swal from "sweetalert2";
 import RegistrarConsumoModal from "../inventario/RegistrarConsumoModal";
 import AsignarAnalistaModal from "./AsignarAnalistaModal";
+import ResultVersionPanel from "./ResultVersionPanel";
+import { REVIEW_COLORS, REVIEW_LABELS } from "./reviewLabels";
 import { useAuthStore } from "../../store/authStore";
 import api from "../../lib/axios";
 import { sampleService } from "../../services/sampleService";
@@ -168,6 +170,13 @@ export default function SampleAnalysesTable({
                   <Badge className={statusColors[analysis.status]}>
                     {statusLabels[analysis.status]}
                   </Badge>
+                  {analysis.reviewStatus && analysis.reviewStatus !== "PENDIENTE" && (
+                    <div className="mt-1">
+                      <Badge className={REVIEW_COLORS[analysis.reviewStatus]}>
+                        {REVIEW_LABELS[analysis.reviewStatus]}
+                      </Badge>
+                    </div>
+                  )}
                 </td>
 
                 <td
@@ -178,7 +187,7 @@ export default function SampleAnalysesTable({
                 </td>
 
                 <td className="px-6 py-4 whitespace-nowrap">
-                  {analysis.result ? (
+                  {analysis.result || analysis.resultVersions?.length ? (
                     <button
                       onClick={() =>
                         setExpandedRow(
@@ -292,6 +301,7 @@ export default function SampleAnalysesTable({
                           >
                             <AlertCircle className="w-4 h-4" />
                           </button>
+                          {!isAdmin && (
                           <button
                             onClick={() => onRegisterResult(analysis)}
                             className="p-2 rounded-lg transition-colors"
@@ -309,9 +319,10 @@ export default function SampleAnalysesTable({
                           >
                             <CheckCircle className="w-4 h-4" />
                           </button>
+                          )}
                         </>
                       )}
-                      {analysis.status === "DONE" && analysis.result && (
+                      {analysis.status === "DONE" && (analysis.result || analysis.resultVersions?.length > 0) && (
                         <button
                           onClick={() =>
                             setExpandedRow(
@@ -384,7 +395,15 @@ export default function SampleAnalysesTable({
               </tr>
 
               {/* Fila expandida para mostrar resultado */}
-              {expandedRow === analysis.id && analysis.result && (
+              {expandedRow === analysis.id && analysis.resultVersions?.length > 0 && (
+                <tr className="hover:bg-gray-50/50">
+                  <td colSpan="5" className="px-6 py-4">
+                    <ResultVersionPanel analysis={analysis} isAdmin={isAdmin} onReload={onReload} />
+                  </td>
+                </tr>
+              )}
+
+              {expandedRow === analysis.id && analysis.result && !analysis.resultVersions?.length && (
                 <tr className="hover:bg-gray-50/50">
                   <td colSpan="5" className="px-6 py-4">
                     <div

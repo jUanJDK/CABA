@@ -1,5 +1,6 @@
-// Hasta 3 lecturas en base seca y 3 en base húmeda dentro de un mismo análisis.
-const MAX_READINGS = 3;
+// Hasta 10 lecturas por columna dentro de un mismo análisis; se guardan al menos 3 casillas, como antes.
+const MAX_READINGS = 10;
+const MIN_SLOTS = 3;
 const NUMBER = /^-?\d+([.,]\d+)?$/;
 
 function readingError(message) {
@@ -22,8 +23,8 @@ function parseReadings(raw) {
     try { data = JSON.parse(raw); } catch { throw readingError('Las lecturas no tienen un formato válido.'); }
   }
   const column = (list = []) => {
-    if (!Array.isArray(list) || list.length > MAX_READINGS) throw readingError('Se admiten hasta 3 lecturas.');
-    return Array.from({ length: MAX_READINGS }, (_, i) => parseCell(list[i]));
+    if (!Array.isArray(list) || list.length > MAX_READINGS) throw readingError(`Se admiten hasta ${MAX_READINGS} lecturas.`);
+    return Array.from({ length: Math.max(MIN_SLOTS, list.length) }, (_, i) => parseCell(list[i]));
   };
   const readings = { dry: column(data?.dry), wet: column(data?.wet) };
   if (!readings.dry.some(Boolean)) throw readingError('Ingresa al menos una lectura en base seca.');

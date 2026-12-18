@@ -33,9 +33,19 @@ async function uploadAccessMiddleware(req, res, next) {
       },
     });
 
-    if (!file) return res.status(404).json({ message: 'Archivo no encontrado' });
+    // Las evidencias de los resultados por versión se guardan en otra tabla.
+    let assignedToId = file?.result?.sampleService?.assignedToId;
+    if (!file) {
+      const versionFile = prisma.resultVersionFile
+        ? await prisma.resultVersionFile.findFirst({
+            where: { path: filePath },
+            include: { version: { include: { sampleService: { select: { assignedToId: true } } } } },
+          })
+        : null;
+      if (!versionFile) return res.status(404).json({ message: 'Archivo no encontrado' });
+      assignedToId = versionFile.version?.sampleService?.assignedToId;
+    }
 
-    const assignedToId = file.result?.sampleService?.assignedToId;
     if (req.user?.role !== 'ADMIN' && assignedToId !== req.user?.sub) {
       return res.status(403).json({ message: 'No tienes permiso para consultar esta evidencia' });
     }

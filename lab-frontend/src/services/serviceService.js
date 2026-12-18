@@ -14,7 +14,7 @@ const adaptServiceFromBackend = (backendService) => {
     isActive: backendService.isActive ?? true,
     createdAt: backendService.createdAt,
     updatedAt: backendService.updatedAt,
-    _count: backendService._count || { quoteItems: 0, sampleLinks: 0 }
+    _count: backendService._count || { quoteItems: 0, sampleLinks: 0, externalSubmissionLinks: 0 }
   };
 };
 

@@ -42,6 +42,8 @@ const adaptSampleAnalysisFromBackend = (backendAnalysis) => {
     serviceId: backendAnalysis.serviceId,
     status: backendAnalysis.status,
     noReactivesUsed: backendAnalysis.noReactivesUsed === true,
+    reviewStatus: backendAnalysis.reviewStatus || "PENDIENTE",
+    resultVersions: backendAnalysis.resultVersions || [],
     assignedTo: backendAnalysis.assignedTo || null,
     assignedToId: backendAnalysis.assignedToId || null,
     result: backendAnalysis.result
@@ -109,6 +111,32 @@ export const sampleService = {
       {
         headers: { "Content-Type": "multipart/form-data" },
       },
+    );
+  },
+
+  getVersions: async (sampleServiceId) => {
+    const response = await api.get(
+      `/samples/sample-services/${sampleServiceId}/versions`,
+    );
+    return response.data || response;
+  },
+
+  saveVersion: async (sampleServiceId, { payload, submit, files = [] }) => {
+    const form = new FormData();
+    form.append("payload", JSON.stringify(payload));
+    form.append("submit", submit ? "true" : "false");
+    files.forEach((f) => form.append("archivos", f));
+    return await api.post(
+      `/samples/sample-services/${sampleServiceId}/versions`,
+      form,
+      { headers: { "Content-Type": "multipart/form-data" } },
+    );
+  },
+
+  reviewVersion: async (sampleServiceId, { action, comment }) => {
+    return await api.post(
+      `/samples/sample-services/${sampleServiceId}/review`,
+      { action, comment },
     );
   },
 

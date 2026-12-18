@@ -4,6 +4,7 @@ import {
   Plus, Beaker, Edit, Trash2, DollarSign, Users,
   ToggleLeft, ToggleRight, Search, XCircle, CheckCircle,
 } from 'lucide-react';
+import Swal from 'sweetalert2';
 import { serviceService } from '../../services/serviceService';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
@@ -22,7 +23,7 @@ export default function ServicesList() {
   const [searchTerm, setSearchTerm] = useState('');
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [serviceToDelete, setServiceToDelete] = useState(null);
-  const [showInactive, setShowInactive] = useState(false);
+  const [statusFilter, setStatusFilter] = useState('active'); // active | inactive | all
   const [showEditModal, setShowEditModal] = useState(false);
   const [serviceToEdit, setServiceToEdit] = useState(null);
   const [sortBy, setSortBy] = useState('name');
@@ -34,36 +35,89 @@ export default function ServicesList() {
     try {
       const response = await serviceService.getAll();
       setServices(response.data);
-    } catch {
-      // silently handled
+    } catch (error) {
+      await notifyError('No se pudieron cargar los servicios', error, 'Revisa la conexión e intenta de nuevo.');
     } finally {
       setLoading(false);
     }
+  };
+
+  const notifyError = (title, error, fallback) =>
+    Swal.fire({
+      icon: 'error',
+      title,
+      text: error.response?.data?.message || fallback,
+      confirmButtonColor: '#dc3545',
+    });
+
+  const notifyOk = (text) =>
+    Swal.fire({
+      toast: true,
+      position: 'top-end',
+      icon: 'success',
+      text,
+      showConfirmButton: false,
+      timer: 2500,
+      timerProgressBar: true,
+    });
+
+  const usageOf = (service) =>
+    (service._count?.quoteItems ?? 0) +
+    (service._count?.sampleLinks ?? 0) +
+    (service._count?.externalSubmissionLinks ?? 0);
+
+  const handleToggleActive = async (service) => {
+    const next = !service.isActive;
+    try {
+      await serviceService.update(service.id, { isActive: next });
+      setServices((current) => current.map((s) => (s.id === service.id ? { ...s, isActive: next } : s)));
+      notifyOk(next ? 'Servicio activado.' : 'Servicio desactivado.');
+    } catch (error) {
+      await notifyError(
+        next ? 'No se pudo activar el servicio' : 'No se pudo desactivar el servicio',
+        error,
+        'Intenta de nuevo.',
+      );
+    }
+  };
+
+  const requestDelete = async (service) => {
+    if (usageOf(service) === 0) {
+      setServiceToDelete(service);
+      setShowDeleteModal(true);
+      return;
+    }
+    const result = await Swal.fire({
+      icon: 'info',
+      title: 'No se puede eliminar',
+      text: 'Este servicio tiene cotizaciones, análisis o envíos vinculados. Se conserva para no perder el historial.'
+        + (service.isActive ? ' Puedes desactivarlo para que no se use más.' : ' Ya está desactivado.'),
+      showCancelButton: service.isActive,
+      confirmButtonText: service.isActive ? 'Desactivar' : 'Entendido',
+      cancelButtonText: 'Cancelar',
+      confirmButtonColor: '#009933',
+    });
+    if (result.isConfirmed && service.isActive) await handleToggleActive(service);
   };
 
   const handleDelete = async () => {
     if (!serviceToDelete) return;
     try {
       await serviceService.delete(serviceToDelete.id);
-      setServices(services.filter((s) => s.id !== serviceToDelete.id));
+      setServices((current) => current.filter((s) => s.id !== serviceToDelete.id));
       setShowDeleteModal(false);
       setServiceToDelete(null);
-    } catch {
-      // silently handled
-    }
-  };
-
-  const handleToggleActive = async (service) => {
-    try {
-      await serviceService.update(service.id, { ...service, isActive: !service.isActive });
-      setServices(services.map((s) => s.id === service.id ? { ...s, isActive: !s.isActive } : s));
-    } catch {
-      // silently handled
+      notifyOk('Servicio eliminado.');
+    } catch (error) {
+      setShowDeleteModal(false);
+      setServiceToDelete(null);
+      await notifyError('No se pudo eliminar el servicio', error, 'Intenta de nuevo.');
+      if (error.response?.status === 409) loadServices();
     }
   };
 
   const filteredServices = services
-    .filter((s) => showInactive || s.isActive)
+    .filter((s) => statusFilter === 'all' || (statusFilter === 'active') === s.isActive)
     .filter(
       (s) =>
         s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -118,20 +172,28 @@ export default function ServicesList() {
             />
           </div>
           <div className="flex gap-2">
-            <button
-              onClick={() => setShowInactive(!showInactive)}
-              className="flex items-center px-4 py-2 rounded-xl border transition-all"
-              style={{
-                backgroundColor: showInactive ? '#E8F5E9' : '#FFFFFF',
-                borderColor: showInactive ? '#009933' : '#E5E5E5',
-                color: showInactive ? '#009933' : '#666666',
-              }}
-            >
-              {showInactive ? <ToggleRight className="w-5 h-5 mr-2" /> : <ToggleLeft className="w-5 h-5 mr-2" />}
-              <span className="hidden sm:inline">
-                {showInactive ? 'Ocultar inactivos' : 'Mostrar inactivos'}
-              </span>
-            </button>
+            <div className="flex rounded-xl border overflow-hidden" style={{ borderColor: '#E5E5E5' }} role="group" aria-label="Filtrar por estado">
+              {[
+                ['active', 'Activos', services.filter((s) => s.isActive).length],
+                ['inactive', 'Inactivos', services.filter((s) => !s.isActive).length],
+                ['all', 'Todos', services.length],
+              ].map(([value, label, count]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setStatusFilter(value)}
+                  aria-pressed={statusFilter === value}
+                  className="px-3 py-2 text-sm transition-colors"
+                  style={{
+                    backgroundColor: statusFilter === value ? '#E8F5E9' : '#FFFFFF',
+                    color: statusFilter === value ? '#009933' : '#666666',
+                    fontWeight: statusFilter === value ? 600 : 400,
+                  }}
+                >
+                  {label} ({count})
+                </button>
+              ))}
+            </div>
             <select
               value={`${sortBy}-${sortDirection}`}
               onChange={(e) => {
@@ -163,14 +225,14 @@ export default function ServicesList() {
       {filteredServices.length === 0 ? (
         <EmptyState
           icon={Beaker}
-          title={searchTerm || showInactive ? 'No se encontraron servicios' : 'No hay servicios registrados'}
+          title={searchTerm || statusFilter !== 'all' ? 'No se encontraron servicios' : 'No hay servicios registrados'}
           description={
-            searchTerm || showInactive
+            searchTerm || statusFilter !== 'all'
               ? 'Intenta con otros términos de búsqueda o filtros'
               : 'Comienza agregando tu primer servicio de análisis'
           }
           action={
-            !searchTerm && !showInactive && (
+            !searchTerm && statusFilter === 'all' && (
               <Link to="/services/new">
                 <Button>
                   <Plus className="w-4 h-4 mr-2" />
@@ -187,7 +249,7 @@ export default function ServicesList() {
               key={service.id}
               service={service}
               onEdit={() => { setServiceToEdit(service); setShowEditModal(true); }}
-              onDelete={() => { setServiceToDelete(service); setShowDeleteModal(true); }}
+              onDelete={() => requestDelete(service)}
               onToggle={() => handleToggleActive(service)}
             />
           ))}
@@ -279,7 +341,7 @@ function ServiceCard({ service, onEdit, onDelete, onToggle }) {
           <div className="text-center">
             <p className="text-xs" style={{ color: '#666666' }}>En análisis</p>
             <p className="text-sm font-semibold" style={{ color: '#FFCC33' }}>
-              {service._count?.sampleServices ?? 0}
+              {service._count?.sampleLinks ?? 0}
             </p>
           </div>
         </div>

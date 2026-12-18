@@ -108,28 +108,21 @@ export default function SampleDetail() {
     }
   };
 
-  const handleRegisterResult = async (analysisId, resultData, usedReactives) => {
-    try {
-      const analysis = selectedAnalysis;
-      // Para registrar consumos primero se quita la marca «no usó reactivos».
-      if (usedReactives === true && analysis?.noReactivesUsed) {
-        await sampleService.updateNoReactivesUsed(analysisId, false);
-      }
-      await sampleService.registerResult(analysisId, resultData);
-      if (usedReactives === false) {
-        await sampleService.updateNoReactivesUsed(analysisId, true);
-      }
-      setShowResultModal(false);
-      setSelectedAnalysis(null);
-      if (usedReactives === true) setConsumptionFor(analysis);
-      loadSampleData();
-    } catch (error) {
-      await Swal.fire({
-        icon: "error",
-        title: "Error",
-        text: error.response?.data?.message || "No se pudo registrar el resultado.",
-      });
+  // `result` trae el borrador o el envío a revisión; el servidor crea una versión nueva y conserva las anteriores.
+  const handleRegisterResult = async (analysisId, result, usedReactives) => {
+    const analysis = selectedAnalysis;
+    // Para registrar consumos primero se quita la marca «no usó reactivos».
+    if (usedReactives === true && analysis?.noReactivesUsed) {
+      await sampleService.updateNoReactivesUsed(analysisId, false);
     }
+    await sampleService.saveVersion(analysisId, result);
+    if (usedReactives === false) {
+      await sampleService.updateNoReactivesUsed(analysisId, true);
+    }
+    setShowResultModal(false);
+    setSelectedAnalysis(null);
+    if (usedReactives === true) setConsumptionFor(analysis);
+    loadSampleData();
   };
 
   const handleEmitReport = async () => {
@@ -737,9 +730,9 @@ export default function SampleDetail() {
             setSelectedAnalysis(null);
           }}
           analysis={selectedAnalysis}
+          sample={sample}
           onSave={handleRegisterResult}
-          canAddReadings={analyses.filter((a) => a.service?.id === selectedAnalysis.service?.id).length === 1}
-          askReactives={selectedAnalysis.assignedToId ? selectedAnalysis.assignedToId === user?.id : user?.role === "ADMIN"}
+          askReactives={selectedAnalysis.assignedToId === user?.id}
         />
       )}
 

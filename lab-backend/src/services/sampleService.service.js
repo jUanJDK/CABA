@@ -33,13 +33,6 @@ async function lockMutableSample(tx, sampleId) {
   return rows[0];
 }
 
-async function currentMethod(tx, sampleServiceId) {
-  const found = await tx.sampleService.findUnique({
-    where: { id: sampleServiceId }, select: { service: { select: { method: true } } },
-  });
-  return found?.service?.method?.trim() || null;
-}
-
 async function assignServicesToSample(sampleId, serviceIds) {
   const numericId =
     typeof sampleId === "string" ? parseInt(sampleId, 10) : sampleId;
@@ -90,10 +83,18 @@ async function listSampleServices(sampleId, assignedToId = null) {
     where: { sampleId: numericId, ...(assignedToId ? { assignedToId } : {}) },
     include: {
       service: assignedToId
-        ? { select: { id: true, code: true, area: true, name: true, method: true } }
-        : true,
+        ? { select: { id: true, code: true, area: true, name: true, method: true, parameterTemplates: { orderBy: { position: "asc" } } } }
+        : { include: { parameterTemplates: { orderBy: { position: "asc" } } } },
       result: {
         include: { archivos: true },
+      },
+      resultVersions: {
+        orderBy: { versionNumber: "desc" },
+        include: {
+          parameters: { orderBy: { position: "asc" }, include: { measurements: { orderBy: { repetition: "asc" } } } },
+          files: { orderBy: { createdAt: "asc" } },
+          events: { orderBy: { createdAt: "asc" } },
+        },
       },
       movimientosReactivos: {
         include: { reactivo: true },
@@ -108,13 +109,16 @@ async function updateSampleServiceStatus(id, status, changedByUserId) {
   return prisma.$transaction(async (tx) => {
     const locked = await lockMutableSampleService(tx, id);
     const existing = await tx.sampleService.findUnique({ where: { id } });
+    if (status === "DONE") {
+      throw requestError('Un análisis se termina enviando su resultado a revisión desde «Registrar resultado».', 400);
+    }
+    if (existing.reviewStatus === "POR_REVISAR" || existing.reviewStatus === "APROBADO") {
+      throw requestError('Este análisis ya fue enviado a revisión. El administrador debe devolverlo antes de cambiar su estado.', 409);
+    }
     const data = { status };
     if (status === "RUNNING" && !existing.startedAt) data.startedAt = new Date();
     if (status === "PENDING" || status === "RUNNING") data.finishedAt = null;
-    if (status === "DONE") {
-      data.finishedAt = new Date();
-      data.method = await currentMethod(tx, id);
-    }
+    if (status === "DONE") data.finishedAt = new Date();
 
     const updated = await tx.sampleService.update({
       where: { id },
@@ -195,7 +199,7 @@ async function upsertResult(sampleServiceId, payload, userId, files = []) {
 
     await tx.sampleService.update({
       where: { id: sampleServiceId },
-      data: { status: 'DONE', finishedAt: new Date(), method: await currentMethod(tx, sampleServiceId) },
+      data: { status: 'DONE', finishedAt: new Date() },
     });
     await recalcSampleStatusInTransaction(tx, ss.sampleId, userId);
 
@@ -262,6 +266,7 @@ async function asignarAnalista(sampleServiceId, userId) {
 }
 
 module.exports = {
+  lockMutableSampleService,
   assignServicesToSample,
   listSampleServices,
   updateSampleServiceStatus,

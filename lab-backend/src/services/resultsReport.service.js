@@ -5,10 +5,15 @@ const path = require('path');
 const JSZip = require('jszip');
 const { prisma } = require('../db/prisma');
 const { convertDocxToPdf } = require('./requestDocument.service');
-const { cleanUnit } = require('./readings');
+const { buildReportModel, renderTables, reportNote } = require('./reportTables');
 
 const TEMPLATE_PATH = path.join(__dirname, '../../templates/informe_resultados.docx');
-const MAX_REPETITIONS = 3;
+
+function requestError(message, statusCode = 400) {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+}
 
 function escapeXml(value) {
   return String(value ?? '').replace(/[<>&"']/g, (c) => ({
@@ -28,235 +33,197 @@ function formatDate(value) {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
-const hasNumber = (value) => value !== null && value !== undefined;
-
-// En el informe los valores numéricos van siempre con 4 decimales.
-function formatNumber(value) {
-  return Number(value).toFixed(4).replace('.', ',');
-}
-
-function formatResult(result) {
-  if (!result) return '';
-  if (hasNumber(result.resultNumber)) return formatNumber(result.resultNumber);
-  return result.resultText ?? '';
-}
-
 function fillMarkers(xml, values) {
   return xml.replace(/\{\{(\w+)\}\}/g, (whole, key) => (
     Object.prototype.hasOwnProperty.call(values, key) ? escapeXml(values[key]) : ''
   ));
 }
 
-// En una casilla con lectura: número, texto o ambos, «0,5000 (Negativo)».
-function formatCell(cell) {
-  if (!cell) return '';
-  const number = hasNumber(cell.n) ? formatNumber(cell.n) : '';
-  if (number && cell.t) return `${number} (${cell.t})`;
-  return number || cell.t || '';
+// Reemplaza el párrafo que contiene cada marcador de bloque por el XML generado.
+function fillBlocks(documentXml, blocks) {
+  return Object.entries(blocks).reduce((xml, [key, replacement]) => {
+    const pattern = new RegExp(`<w:p(?: [^>]*)?>(?:(?!</w:p>)[\\s\\S])*\\{\\{${key}\\}\\}[\\s\\S]*?</w:p>`);
+    if (!pattern.test(xml)) throw new Error(`La plantilla del informe no contiene el bloque {{${key}}}`);
+    return xml.replace(pattern, () => replacement);
+  }, documentXml);
 }
 
-const unitKey = (analysis) => `${analysis.serviceId}|${cleanUnit(analysis.result.unit).toLowerCase()}`;
-
-// Una tabla por servicio, unidad y método, una fila por muestra (tratamiento) y una
-// columna por lectura o repetición (1 a 3).
-function buildTables(samples) {
-  const tables = new Map();
-  const humid = new Set(samples.flatMap((s) => s.services)
-    .filter((a) => a.result?.readings?.wet?.some(Boolean)).map(unitKey));
-  // Los valores puestos a mano en los resultados antiguos ya traen la unidad completa.
-  const add = (sample, analysis, unit, values) => {
-    const method = analysis.method || '';
-    const key = `${analysis.serviceId}|${String(unit || '').trim().toLowerCase()}|${method}`;
-    if (!tables.has(key)) {
-      tables.set(key, { name: analysis.service.name, method, unit: String(unit || '').trim(), rows: new Map() });
-    }
-    const { rows } = tables.get(key);
-    if (!rows.has(sample.id)) {
-      rows.set(sample.id, { label: sample.sampleName || sample.sampleCode, values: [] });
-    }
-    for (const [index, value] of values) {
-      if (index >= 0 && index < MAX_REPETITIONS) rows.get(sample.id).values[index] = value;
-    }
-  };
-
-  // Primero la base seca (o único valor) y después la base húmeda, para ordenar las tablas.
-  for (const second of [false, true]) {
-    for (const sample of samples) {
-      for (const analysis of sample.services) {
-        const { result } = analysis;
-        if (!result) continue;
-        const column = analysis.repeticion - 1;
-        if (result.readings) {
-          const list = (second ? result.readings.wet : result.readings.dry) || [];
-          if (second && !list.some(Boolean)) continue;
-          const alone = sample.services.filter((a) => a.serviceId === analysis.serviceId).length === 1;
-          const unit = cleanUnit(result.unit);
-          const withBase = second || humid.has(unitKey(analysis)) || unit.startsWith('%');
-          const header = withBase ? `${unit} base ${second ? 'húmeda' : 'seca'}`.trim() : unit;
-          const values = alone
-            ? list.map((cell, index) => [index, formatCell(cell)])
-            : [[column, formatCell(list[0])]];
-          add(sample, analysis, header, values);
-        } else if (!second) {
-          add(sample, analysis, result.unit, [[column, formatResult(result)]]);
-        } else if (hasNumber(result.resultNumber2)) {
-          add(sample, analysis, result.unit2, [[column, formatNumber(result.resultNumber2)]]);
-        }
-      }
-    }
-  }
-  return [...tables.values()].map((t) => ({ ...t, rows: [...t.rows.values()] }));
-}
-
-// Hasta este número de filas, la tabla entera pasa a la página siguiente si no cabe.
-const ROWS_THAT_FIT_A_PAGE = 20;
-const CHARS_PER_CELL = 17;
-const CHARS_PER_LABEL = 24; // la columna de tratamiento es un poco más ancha
-
-const keepNext = (xml) => xml.replace(/<w:pPr>(<w:pStyle [^>]*\/>)?/g, (m) => `${m}<w:keepNext/>`);
-
-// Filas sin partir, encabezado repetido en cada página y tabla unida a su título.
-function paginate(block, rowCount, hasMethod) {
-  const tableStart = block.indexOf('<w:tbl>');
-  let index = 0;
-  const table = block.slice(tableStart).replace(/<w:tr\b[\s\S]*?<\/w:tr>/g, (row) => {
-    const header = index < 2;
-    const last = index === rowCount + 1;
-    index += 1;
-    // La fila conserva su altura; solo crece si algún contenido no cabe en una línea.
-    const long = [...row.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].some((m, i) => m[1].length > (i === 0 ? CHARS_PER_LABEL : CHARS_PER_CELL));
-    let out = (long ? row.replace('w:hRule="exact"', 'w:hRule="atLeast"') : row)
-      .replace('<w:trPr>', '<w:trPr><w:cantSplit/>')
-      .replace('</w:trPr>', header ? '<w:tblHeader/></w:trPr>' : '</w:trPr>');
-    const together = rowCount <= ROWS_THAT_FIT_A_PAGE ? (!last || hasMethod) : header;
-    if (together) out = keepNext(out);
-    return out;
-  });
-  return keepNext(block.slice(0, tableStart)) + table;
-}
-
-function fillBody(documentXml, tables) {
-  const start = documentXml.search(/<w:p[ >](?:(?!<\/w:p>)[\s\S])*\{\{servicio\}\}/);
-  const tableEnd = documentXml.indexOf('</w:tbl>', start);
-  if (start < 0 || tableEnd < 0) throw new Error('La plantilla del informe no contiene el bloque de tabla esperado');
-  const end = tableEnd + '</w:tbl>'.length;
-  const block = documentXml.slice(start, end);
-
-  const rowMatch = block.match(/<w:tr\b(?:(?!<\/w:tr>)[\s\S])*\{\{tratamiento\}\}[\s\S]*?<\/w:tr>/);
-  if (!rowMatch) throw new Error('La plantilla del informe no contiene la fila de tratamientos');
-
-  const rendered = tables.map((table) => {
-    const rows = table.rows.map((row) => fillMarkers(rowMatch[0], {
-      tratamiento: row.label,
-      r1: row.values[0] ?? '',
-      r2: row.values[1] ?? '',
-      r3: row.values[2] ?? '',
-    })).join('');
-    const paged = paginate(block.replace(rowMatch[0], () => rows), table.rows.length, Boolean(table.method));
-    const filled = fillMarkers(paged, { servicio: table.name, unidad: table.unit });
-    if (!table.method) return filled;
-    // La línea del método usa la misma letra que las filas de la tabla, sin negrita.
-    const style = (rowMatch[0].match(/<w:r>\s*(<w:rPr>[\s\S]*?<\/w:rPr>)/)?.[1] ?? '').replace(/<w:b(Cs)?\/>/g, '');
-    return `${filled}<w:p><w:r>${style}<w:t>${escapeXml(`Método de ensayo: ${table.method}`)}</w:t></w:r></w:p>`;
-  });
-  return documentXml.slice(0, start) + rendered.join('<w:p/>') + documentXml.slice(end);
-}
-
-// Informe de una solicitud completa: una tabla por análisis y una fila por muestra.
-async function generateResultsReport(requestId, { format = 'pdf' } = {}) {
+async function loadRequest(requestId) {
   const id = Number(requestId);
-  if (!Number.isInteger(id) || id <= 0) {
-    const err = new Error('ID de solicitud inválido');
-    err.statusCode = 400;
-    throw err;
-  }
+  if (!Number.isInteger(id) || id <= 0) throw requestError('ID de solicitud inválido');
   const request = await prisma.request.findUnique({
     where: { id },
     include: {
       client: true,
       externalSubmission: { select: { sampleType: true } },
+      reportVersions: { orderBy: { versionNumber: 'desc' }, select: { versionNumber: true, generatedAt: true, generatedById: true, format: true } },
       samples: {
         orderBy: { id: 'asc' },
         include: {
           services: {
             orderBy: [{ createdAt: 'asc' }, { repeticion: 'asc' }],
-            include: { service: { select: { name: true } }, result: true },
+            include: {
+              service: { select: { name: true, code: true, method: true } },
+              result: true,
+              _count: { select: { resultVersions: true } },
+              // Solo cuenta la versión aprobada más reciente.
+              resultVersions: {
+                where: { state: 'APROBADO' },
+                orderBy: { versionNumber: 'desc' },
+                take: 1,
+                include: { parameters: { orderBy: { position: 'asc' }, include: { measurements: { orderBy: { repetition: 'asc' } } } } },
+              },
+            },
           },
           history: { where: { toStatus: 'TERMINADO' }, orderBy: { changedAt: 'desc' }, take: 1 },
         },
       },
     },
   });
-  if (!request) {
-    const err = new Error('Solicitud no encontrada');
-    err.statusCode = 404;
-    throw err;
-  }
-  const { samples } = request;
-  const pending = samples.filter((s) => s.status !== 'TERMINADO');
-  if (!samples.length || pending.length) {
-    const err = new Error(samples.length
-      ? `El informe se genera cuando todas las muestras tienen el informe emitido. Faltan: ${pending.map((s) => s.sampleName || s.sampleCode).join(', ')}.`
-      : 'La solicitud no tiene muestras.');
-    err.statusCode = 400;
-    throw err;
-  }
-  if (!fs.existsSync(TEMPLATE_PATH)) {
-    const err = new Error('No se encontró la plantilla DOCX del Informe de Resultados');
-    err.statusCode = 500;
-    throw err;
-  }
+  if (!request) throw requestError('Solicitud no encontrada', 404);
+  return request;
+}
 
-  // El revisor es quien emitió el último informe, no quien descarga.
+// Un análisis está aprobado si el administrador lo aprobó. Los de antes de las versiones, ya emitidos, cuentan como aprobados.
+function isApproved(analysis, sample) {
+  if (analysis.reviewStatus === 'APROBADO') return true;
+  return analysis._count.resultVersions === 0 && sample.status === 'TERMINADO';
+}
+
+const REVIEW_LABEL = { PENDIENTE: 'Pendiente', POR_REVISAR: 'Por revisar', DEVUELTO: 'Devuelto', APROBADO: 'Aprobado' };
+
+// Qué impide generar el informe y qué conviene revisar antes. No genera ningún documento.
+function evaluate(request) {
+  const { samples } = request;
+  const blockers = [];
+  if (!samples.length) blockers.push('La solicitud no tiene muestras.');
+
+  const analyses = samples.flatMap((sample) => sample.services.map((analysis) => ({
+    id: analysis.id,
+    sampleId: sample.id,
+    sampleLabel: sample.sampleName || sample.sampleCode,
+    serviceName: analysis.service.name,
+    status: analysis.status,
+    reviewStatus: isApproved(analysis, sample) ? 'APROBADO' : analysis.reviewStatus,
+    reviewLabel: REVIEW_LABEL[isApproved(analysis, sample) ? 'APROBADO' : analysis.reviewStatus],
+    approved: isApproved(analysis, sample),
+  })));
+  for (const item of analyses.filter((a) => !a.approved)) {
+    blockers.push(`${item.serviceName} (${item.sampleLabel}): ${item.reviewLabel === 'Pendiente' ? 'todavía no tiene resultado enviado' : `está «${item.reviewLabel}»`}. Debe estar aprobado.`);
+  }
+  const pending = samples.filter((s) => s.status !== 'TERMINADO');
+  if (samples.length && pending.length) {
+    blockers.push(`Falta emitir el informe de: ${pending.map((s) => s.sampleName || s.sampleCode).join(', ')}.`);
+  }
+  if (analyses.length === 0 && samples.length) blockers.push('Las muestras no tienen análisis.');
+
+  const model = buildReportModel(samples);
+  blockers.push(...model.blockers);
+  return { blockers, warnings: model.warnings, analyses, model };
+}
+
+async function checkResultsReport(requestId) {
+  const request = await loadRequest(requestId);
+  const { blockers, warnings, analyses } = evaluate(request);
+  return {
+    ready: blockers.length === 0,
+    blockers,
+    warnings,
+    analyses,
+    versions: request.reportVersions,
+  };
+}
+
+// Informe de una solicitud completa. Con `preview` no queda registrado como versión.
+async function generateResultsReport(requestId, { format = 'pdf', userId = null, preview = false } = {}) {
+  const request = await loadRequest(requestId);
+  const { blockers, warnings, model } = evaluate(request);
+  if (blockers.length) {
+    const error = requestError(`No se puede generar el informe. ${blockers.join(' ')}`);
+    error.blockers = blockers;
+    throw error;
+  }
+  if (!fs.existsSync(TEMPLATE_PATH)) throw requestError('No se encontró la plantilla DOCX del Informe de Resultados', 500);
+
+  const { samples } = request;
+  const analyses = samples.flatMap((s) => s.services);
+  const versionsUsed = analyses.map((a) => a.resultVersions?.[0]).filter(Boolean);
+  const analysisDates = [
+    ...versionsUsed.map((v) => v.analysisDate),
+    ...analyses.filter((a) => !a.resultVersions?.[0]).map((a) => a.startedAt),
+  ].filter(Boolean).sort((a, b) => a - b);
   const lastIssue = samples.flatMap((s) => s.history).sort((a, b) => b.changedAt - a.changedAt)[0];
   const reviewer = lastIssue
     ? await prisma.user.findUnique({ where: { id: lastIssue.changedBy }, select: { fullName: true } })
     : null;
-
-  const analyses = samples.flatMap((s) => s.services);
-  const startedDates = analyses.map((a) => a.startedAt).filter(Boolean).sort((a, b) => a - b);
   const receivedDates = samples.map((s) => s.receivedAt).filter(Boolean).sort((a, b) => a - b);
   // Si las muestras tienen datos distintos, el encabezado los lista todos.
   const distinct = (field) => [...new Set(samples.map((s) => s[field]).filter(Boolean))].join('; ');
   const values = {
     cliente: requesterData(request).solicitanteNombre,
     fecha_recibido: formatDate(request.fechaRecepcion ?? receivedDates[0]),
-    fecha_analisis: formatDate(startedDates[0]),
-    fecha_reporte: formatDate(lastIssue?.changedAt ?? new Date()),
+    fecha_analisis: formatDate(analysisDates[0]),
+    // La fecha del informe la pone el sistema, no se escribe a mano.
+    fecha_reporte: formatDate(new Date()),
     direccion: requesterData(request).solicitanteDireccion ?? '',
     telefono: requesterData(request).solicitanteTelefono ?? '',
     muestra: request.tipoMuestra ?? request.externalSubmission?.sampleType ?? distinct('sampleName'),
     cantidad: distinct('cantidadRecibida') || request.cantidadPorEnvase || '',
     objetivo: distinct('objetivoAnalisis') || request.temaInvestigacion || '',
-    revisor: reviewer?.fullName ?? '',
+    numero_informe: request.requestNumber,
+    // Si falta algún nombre, queda el espacio de la plantilla para escribirlo en el Word.
+    analista: [...new Set(analyses.map((a) => a.assignedTo).filter(Boolean))].join(', ') || '[Nombre del analista]',
+    responsable: reviewer?.fullName || '[Nombre del responsable]',
   };
 
   const zip = await JSZip.loadAsync(await fs.promises.readFile(TEMPLATE_PATH));
-  const headerFile = zip.file('word/header1.xml');
-  if (headerFile) zip.file('word/header1.xml', fillMarkers(await headerFile.async('string'), values));
+  for (const part of ['word/header1.xml', 'word/footer1.xml']) {
+    const file = zip.file(part);
+    if (file) zip.file(part, fillMarkers(await file.async('string'), values));
+  }
   const documentFile = zip.file('word/document.xml');
   if (!documentFile) throw new Error('La plantilla Word no contiene word/document.xml');
-  zip.file('word/document.xml', fillBody(await documentFile.async('string'), buildTables(samples)));
+  const withBlocks = fillBlocks(await documentFile.async('string'), { tablas_resultados: renderTables(model) });
+  zip.file('word/document.xml', fillMarkers(withBlocks, { ...values, nota: reportNote(model) }));
 
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'caba-informe-'));
+  let buffer;
   try {
-    const docxPath = path.join(dir, `informe-${request.requestNumber}.docx`);
     const docx = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
-    if (format === 'docx') return { buffer: docx, requestNumber: request.requestNumber };
-    await fs.promises.writeFile(docxPath, docx);
-    let buffer;
-    try {
-      buffer = await convertDocxToPdf(docxPath, dir);
-    } catch (error) {
-      const err = new Error('No se pudo generar el PDF del informe. Verifica que LibreOffice esté instalado e inténtalo otra vez.');
-      err.statusCode = 500;
-      err.cause = error;
-      throw err;
+    if (format === 'docx') {
+      buffer = docx;
+    } else {
+      const docxPath = path.join(dir, `informe-${request.requestNumber}.docx`);
+      await fs.promises.writeFile(docxPath, docx);
+      try {
+        buffer = await convertDocxToPdf(docxPath, dir);
+      } catch (error) {
+        const err = requestError('No se pudo generar el PDF del informe. Verifica que LibreOffice esté instalado e inténtalo otra vez.', 500);
+        err.cause = error;
+        throw err;
+      }
     }
-    return { buffer, requestNumber: request.requestNumber };
   } finally {
     await fs.promises.rm(dir, { recursive: true, force: true });
   }
+
+  let versionNumber = null;
+  if (!preview) {
+    const record = await prisma.$transaction(async (tx) => {
+      const last = await tx.reportVersion.findFirst({ where: { requestId: request.id }, orderBy: { versionNumber: 'desc' }, select: { versionNumber: true } });
+      return tx.reportVersion.create({
+        data: {
+          requestId: request.id,
+          versionNumber: (last?.versionNumber ?? 0) + 1,
+          generatedById: userId ?? 'system',
+          format,
+          resultVersionIds: versionsUsed.map((v) => v.id),
+        },
+      });
+    });
+    versionNumber = record.versionNumber;
+  }
+  return { buffer, requestNumber: request.requestNumber, versionNumber, warnings };
 }
 
-module.exports = { generateResultsReport, buildTables, fillBody, fillMarkers, formatResult, formatDate };
+module.exports = { generateResultsReport, checkResultsReport, fillBlocks, fillMarkers, formatDate };

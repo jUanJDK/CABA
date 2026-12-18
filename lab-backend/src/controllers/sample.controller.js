@@ -1,10 +1,11 @@
 const { prisma } = require("../db/prisma");
 const { z } = require('zod');
 const { listSamplesByStatus, getSampleById, getKanbanSamples } = require("../services/request.service");
-const {listSampleServices, updateSampleServiceStatus, upsertResult, asignarAnalista} = require("../services/sampleService.service");
+const {listSampleServices, updateSampleServiceStatus, asignarAnalista} = require("../services/sampleService.service");
 const { setNoReactivesUsed } = require('../services/sampleService.service');
 const { RELEASED_SAMPLE_STATUSES, assertReleased } = require('../services/sampleVisibility');
 const { trackingKey } = require('../services/trackingKey');
+const { saveResultVersion, listResultVersions, reviewResultVersion } = require('../services/resultVersion.service');
 const { upload } = require("../middlewares/upload.middleware");
 
 
@@ -92,18 +93,57 @@ async function patchNoReactivesUsed(req, res, next) {
   } catch (error) { next(error); }
 }
 
+// El formulario anterior fue reemplazado por las versiones de resultado.
 async function postResult(req, res, next) {
   try {
-    const { id } = req.params;
-    const userId = req.user?.sub ?? 'system';
-    const files = req.files || []; // 👈 array de archivos
-
-    const result = await upsertResult(id, req.body, userId, files);
-
-    res.status(201).json(result);
+    if (req.user?.role !== 'ANALYST') {
+      return res.status(403).json({ message: 'El administrador revisa los resultados; solo el analista asignado los registra.' });
+    }
+    res.status(410).json({ message: 'Este formulario fue reemplazado. Actualiza la página para usar el nuevo «Registrar resultado».' });
   } catch (e) {
     next(e);
   }
+}
+
+function requireAnalystRole(req, res) {
+  if (req.user?.role === 'ANALYST') return true;
+  res.status(403).json({ message: 'El administrador revisa los resultados; solo el analista asignado los registra.' });
+  return false;
+}
+
+async function postResultVersion(req, res, next) {
+  try {
+    if (!requireAnalystRole(req, res)) return;
+    let payload;
+    try {
+      payload = JSON.parse(req.body?.payload || 'null');
+    } catch {
+      return res.status(400).json({ message: 'Los datos del resultado no son válidos.' });
+    }
+    const version = await saveResultVersion(req.params.id, payload, {
+      userId: req.user.sub,
+      submit: req.body?.submit === 'true' || req.body?.submit === true,
+      files: req.files || [],
+    });
+    res.status(201).json(version);
+  } catch (e) { next(e); }
+}
+
+async function getResultVersions(req, res, next) {
+  try {
+    res.json(await listResultVersions(req.params.id));
+  } catch (e) { next(e); }
+}
+
+async function postReview(req, res, next) {
+  try {
+    const version = await reviewResultVersion(req.params.id, {
+      userId: req.user.sub,
+      action: req.body?.action,
+      comment: req.body?.comment,
+    });
+    res.json(version);
+  } catch (e) { next(e); }
 }
 
 async function emitReport(req, res, next) {
@@ -145,6 +185,7 @@ async function emitReport(req, res, next) {
           id: true,
           status: true,
           noReactivesUsed: true,
+          reviewStatus: true,
           method: true,
           service: { select: { code: true, name: true, method: true } },
           movimientosReactivos: {
@@ -164,6 +205,9 @@ async function emitReport(req, res, next) {
         if (analysis.status !== 'DONE') {
           return [`${label}: está ${analysis.status}. Completa y guarda su resultado.`];
         }
+        if (analysis.reviewStatus !== 'APROBADO') {
+          return [`${label}: el administrador debe aprobar su resultado antes de emitir el informe.`];
+        }
         if (!analysis.noReactivesUsed && analysis.movimientosReactivos.length === 0) {
           return [`${label}: no tiene consumo de reactivos. El analista debe registrar el consumo o responder «No usé reactivos».`];
         }
@@ -175,7 +219,8 @@ async function emitReport(req, res, next) {
         throw e;
       }
 
-      // Los que se terminaron sin método toman el que tenga el servicio al emitir.
+      // Los análisis sin método propio guardan el del servicio al emitir, para que el informe
+      // emitido no cambie si luego se edita el servicio.
       for (const analysis of analyses) {
         if (!analysis.method && analysis.service.method) {
           await tx.sampleService.update({ where: { id: analysis.id }, data: { method: analysis.service.method } });
@@ -238,6 +283,14 @@ async function getMyAnalyses(req, res, next) {
       include: {
         service: { select: { id: true, code: true, area: true, name: true, method: true } },
         result: { include: { archivos: true } },
+        resultVersions: {
+          orderBy: { versionNumber: 'desc' },
+          take: 1,
+          select: {
+            id: true, versionNumber: true, state: true,
+            events: { where: { action: 'DEVUELTO' }, orderBy: { createdAt: 'desc' }, take: 1 },
+          },
+        },
         sample: {
           select: {
             id: true,
@@ -260,4 +313,4 @@ async function getMyAnalyses(req, res, next) {
   } catch (e) { next(e); }
 }
 
-module.exports = { getSamples, getSample, getSampleServices, updateServiceStatus, patchNoReactivesUsed, postResult, emitReport, getKanban, assignAnalista, getMyAnalyses };
+module.exports = { getSamples, getSample, getSampleServices, updateServiceStatus, patchNoReactivesUsed, postResult, postResultVersion, getResultVersions, postReview, emitReport, getKanban, assignAnalista, getMyAnalyses };

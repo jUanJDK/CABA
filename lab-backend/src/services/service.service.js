@@ -30,7 +30,7 @@ async function listServices(q) {
     orderBy: { createdAt: "desc" },
     include: {
       _count: {
-        select: { quoteItems: true, sampleLinks: true} 
+        select: { quoteItems: true, sampleLinks: true, externalSubmissionLinks: true }
       }
     }
   });
@@ -78,4 +78,34 @@ async function updateService(id, data) {
   return prisma.service.update({ where: { id }, data: payload });
 }
 
-module.exports = { listServices, createService, updateService };
+function inUseError() {
+  return Object.assign(
+    new Error("Este servicio tiene cotizaciones, análisis o envíos vinculados y no se puede eliminar. Desactívalo para que no se use más."),
+    { statusCode: 409, status: 409 },
+  );
+}
+
+async function deleteService(id) {
+  const service = await prisma.service.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      _count: { select: { quoteItems: true, sampleLinks: true, externalSubmissionLinks: true } },
+    },
+  });
+  if (!service) {
+    throw Object.assign(new Error("Servicio no encontrado."), { statusCode: 404, status: 404 });
+  }
+  const { quoteItems, sampleLinks, externalSubmissionLinks } = service._count;
+  if (quoteItems + sampleLinks + externalSubmissionLinks > 0) throw inUseError();
+
+  try {
+    await prisma.service.delete({ where: { id } });
+  } catch (error) {
+    // Alguien lo vinculó justo ahora: la base de datos no deja borrarlo.
+    if (error.code === "P2003") throw inUseError();
+    throw error;
+  }
+}
+
+module.exports = { listServices, createService, updateService, deleteService };

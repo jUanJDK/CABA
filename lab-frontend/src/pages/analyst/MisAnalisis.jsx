@@ -19,6 +19,7 @@ import {
 import { useAuthStore } from '../../store/authStore';
 import api from '../../lib/axios';
 import Badge from '../../components/ui/Badge';
+import { REVIEW_COLORS, REVIEW_LABELS } from '../../components/samples/reviewLabels';
 
 const statusColors = {
   PENDING: 'bg-[#FFF9E8] text-[#996600] border border-[#FFCC33]',
@@ -291,6 +292,14 @@ export default function MisAnalisis() {
                             <StatusIcon className="w-3 h-3" />
                             {statusLabels[analysis.status]}
                           </span>
+                          {analysis.reviewStatus && analysis.reviewStatus !== 'PENDIENTE' && (
+                            <div className="mt-1">
+                              <Badge className={REVIEW_COLORS[analysis.reviewStatus]}>{REVIEW_LABELS[analysis.reviewStatus]}</Badge>
+                              {analysis.reviewStatus === 'DEVUELTO' && analysis.resultVersions?.[0]?.events?.[0]?.comment && (
+                                <p className="text-xs mt-1 max-w-[16rem] mx-auto" style={{ color: '#B91C1C' }}>{analysis.resultVersions[0].events[0].comment}</p>
+                              )}
+                            </div>
+                          )}
                         </td>
                         <td className="px-6 py-4 text-center">
                           <button
@@ -342,6 +351,14 @@ export default function MisAnalisis() {
                       {statusLabels[analysis.status]}
                     </span>
                   </div>
+                  {analysis.reviewStatus && analysis.reviewStatus !== 'PENDIENTE' && (
+                    <div className="mb-2">
+                      <Badge className={REVIEW_COLORS[analysis.reviewStatus]}>{REVIEW_LABELS[analysis.reviewStatus]}</Badge>
+                      {analysis.reviewStatus === 'DEVUELTO' && analysis.resultVersions?.[0]?.events?.[0]?.comment && (
+                        <p className="text-xs mt-1" style={{ color: '#B91C1C' }}>{analysis.resultVersions[0].events[0].comment}</p>
+                      )}
+                    </div>
+                  )}
 
                   <div className="space-y-2 text-sm mb-3">
                     <div className="flex items-center justify-between">

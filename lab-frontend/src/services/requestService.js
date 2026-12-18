@@ -92,4 +92,11 @@ export const requestService = {
   downloadRequestForm: async (id, formato) => api.get(`/requests/${id}/pdf`, { params: { formato }, responseType: 'blob' }),
 
   downloadReport: async (id, formato) => api.get(`/requests/${id}/report`, { params: { formato }, responseType: 'blob' }),
+
+  previewReport: async (id) => api.get(`/requests/${id}/report`, { params: { formato: 'pdf', vista: 1 }, responseType: 'blob' }),
+
+  checkReport: async (id) => {
+    const response = await api.get(`/requests/${id}/report-check`);
+    return response.data || response;
+  },
 };

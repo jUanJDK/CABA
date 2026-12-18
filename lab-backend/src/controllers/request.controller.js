@@ -7,7 +7,7 @@ const {
   getQuoteDraft,
 } = require("../services/request.service");
 const { generateRequestPdf } = require("../services/requestDocument.service");
-const { generateResultsReport } = require("../services/resultsReport.service");
+const { generateResultsReport, checkResultsReport } = require("../services/resultsReport.service");
 const { requestedFormat, sendDocument } = require("../services/documentFormat");
 
 async function postDirectRequest(req, res, next) {
@@ -92,8 +92,21 @@ async function getRequestPdf(req, res, next) {
 async function getRequestReport(req, res, next) {
   try {
     const format = requestedFormat(req);
-    const { buffer, requestNumber } = await generateResultsReport(req.params.id, { format });
-    sendDocument(res, buffer, `informe-${requestNumber}`, format);
+    const preview = req.query.vista === '1';
+    const { buffer, requestNumber, versionNumber } = await generateResultsReport(req.params.id, {
+      format, userId: req.user?.sub, preview,
+    });
+    if (preview) return sendDocument(res, buffer, `vista-previa-${requestNumber}`, format, { inline: true });
+    sendDocument(res, buffer, `informe-${requestNumber}-v${versionNumber}`, format);
+  } catch (e) {
+    next(e);
+  }
+}
+
+// Qué impide generar el informe y qué conviene revisar. No crea ningún documento.
+async function getRequestReportCheck(req, res, next) {
+  try {
+    res.json(await checkResultsReport(req.params.id));
   } catch (e) {
     next(e);
   }
@@ -112,6 +125,7 @@ async function getRequestQuoteDraft(req, res, next) {
 module.exports = {
   getRequestQuoteDraft,
   getRequestReport,
+  getRequestReportCheck,
   postDirectRequest,
   getRequests,
   getRequestById,

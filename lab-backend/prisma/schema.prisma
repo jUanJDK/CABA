@@ -60,6 +60,11 @@ model Service {
   area          String?
   name          String
   method        String?
+  // Cómo se registra el resultado de este servicio. Sin valor: la pantalla libre de siempre.
+  resultKind    String?   // NUMBER, QUALITATIVE o FILE
+  defaultUnit   String?
+  repetitions   Int?
+  columnLabels  Json?     // una o dos columnas, p. ej. ["Base seca", "Base húmeda"]
   priceExternal Decimal
   priceStudent  Decimal
   isActive      Boolean  @default(true)
@@ -69,6 +74,7 @@ model Service {
   quoteItems  QuoteItem[]
   sampleLinks SampleService[]
   externalSubmissionLinks ExternalRequestSampleService[]
+  parameterTemplates ServiceParameterTemplate[]
 
   @@index([name])
 }
@@ -78,17 +84,17 @@ enum PriceList {
   ESTUDIANTE
 }
 
+enum DiscountType {
+  PERCENT
+  AMOUNT
+}
+
 enum QuoteStatus {
   DRAFT
   SENT
   APPROVED
   CANCELLED
   CONVERTED
-enum DiscountType {
-  PERCENT
-  AMOUNT
-}
-
 }
 
 model Quote {
@@ -104,12 +110,6 @@ model Quote {
   ivaAmount  Decimal
   total      Decimal
 
-  validUntil DateTime?
-  status     QuoteStatus @default(DRAFT)
-
-  items QuoteItem[]
-  request Request?
-  externalSubmission ExternalRequestSubmission?
   // Descuento de toda la cotización: subtotal − descuento = base; el IVA va sobre la base.
   discountType   DiscountType?
   discountValue  Decimal?
@@ -119,6 +119,12 @@ model Quote {
   discountBy     User?         @relation("QuoteDiscountBy", fields: [discountById], references: [id])
   discountAt     DateTime?
 
+  validUntil DateTime?
+  status     QuoteStatus @default(DRAFT)
+
+  items QuoteItem[]
+  request Request?
+  externalSubmission ExternalRequestSubmission?
   acuerdos AcuerdoConfidencialidad[]
   
   createdAt DateTime @default(now())
@@ -286,6 +292,7 @@ model Request {
   numeroMuestras         Int?
 
   samples Sample[]
+  reportVersions ReportVersion[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -368,8 +375,12 @@ model SampleService {
   startedAt  DateTime?
   finishedAt DateTime?
 
+  // Revisión del administrador. Es independiente del avance del trabajo (status).
+  reviewStatus AnalysisReviewStatus @default(PENDIENTE)
+
   createdAt DateTime @default(now())
   result    Result?
+  resultVersions ResultVersion[]
   movimientosReactivos MovimientoReactivo[]
 
 
@@ -569,4 +580,159 @@ model AcuerdoConfidencialidad {
   creadoPor String
   archivoUrl String?
   createdAt DateTime @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// Resultados por versión: parámetros, repeticiones, revisión e informes
+// ---------------------------------------------------------------------------
+
+enum AnalysisReviewStatus {
+  PENDIENTE
+  POR_REVISAR
+  DEVUELTO
+  APROBADO
+}
+
+enum ResultVersionState {
+  BORRADOR
+  POR_REVISAR
+  DEVUELTO
+  APROBADO
+  REEMPLAZADO
+}
+
+enum ParameterKind {
+  NUMERICO
+  CUALITATIVO
+}
+
+enum ParameterBasis {
+  SECA
+  HUMEDA
+}
+
+enum FinalMode {
+  PROMEDIO
+  MANUAL
+}
+
+enum ReviewAction {
+  ENVIADO
+  APROBADO
+  DEVUELTO
+}
+
+// Un envío de resultados de un análisis. Corregir crea una versión nueva; la anterior se conserva.
+model ResultVersion {
+  id              String        @id @default(uuid())
+  sampleServiceId String
+  sampleService   SampleService @relation(fields: [sampleServiceId], references: [id], onDelete: Cascade)
+
+  versionNumber Int
+  state         ResultVersionState @default(BORRADOR)
+  method        String?
+  analysisDate  DateTime?          @db.Date
+  observations  String?
+
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  submittedAt DateTime?
+
+  parameters ResultParameter[]
+  files      ResultVersionFile[]
+  events     ResultReviewEvent[]
+
+  @@unique([sampleServiceId, versionNumber])
+  @@index([sampleServiceId])
+}
+
+// Algo que se mide dentro del análisis (p. ej. Humedad o Materia seca), con sus propias repeticiones.
+model ResultParameter {
+  id        String        @id @default(uuid())
+  versionId String
+  version   ResultVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  position  Int
+  name      String
+  kind      ParameterKind
+  unit      String?
+  basis     ParameterBasis?
+  finalMode FinalMode @default(PROMEDIO)
+  finalNumber Decimal?
+  finalText   String?
+
+  measurements ResultMeasurement[]
+
+  @@index([versionId])
+}
+
+model ResultMeasurement {
+  id          String          @id @default(uuid())
+  parameterId String
+  parameter   ResultParameter @relation(fields: [parameterId], references: [id], onDelete: Cascade)
+
+  repetition  Int
+  valueNumber Decimal?
+  // Lo escrito por el analista (conserva los decimales) o la opción cualitativa elegida.
+  valueText   String?
+  lessThan    Boolean @default(false)
+
+  @@unique([parameterId, repetition])
+}
+
+model ResultReviewEvent {
+  id        String        @id @default(uuid())
+  versionId String
+  version   ResultVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  action    ReviewAction
+  comment   String?
+  byUserId  String
+  createdAt DateTime @default(now())
+
+  @@index([versionId])
+}
+
+model ResultVersionFile {
+  id        String        @id @default(uuid())
+  versionId String
+  version   ResultVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  filename  String
+  path      String
+  createdAt DateTime @default(now())
+
+  @@index([versionId])
+}
+
+// Estructura sugerida para un servicio. Opcional: solo ahorra tiempo al analista.
+model ServiceParameterTemplate {
+  id        String  @id @default(uuid())
+  serviceId String
+  service   Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  position Int
+  name     String
+  kind     ParameterKind
+  unit     String?
+  basis    ParameterBasis?
+
+  @@index([serviceId])
+}
+
+// Cada descarga de informe definitivo: guarda qué versiones de resultado usó.
+model ReportVersion {
+  id        String  @id @default(uuid())
+  requestId Int
+  request   Request @relation(fields: [requestId], references: [id])
+
+  versionNumber    Int
+  generatedById    String
+  generatedAt      DateTime @default(now())
+  format           String
+  resultVersionIds Json
+
+  @@unique([requestId, versionNumber])
+  @@index([requestId])
 }

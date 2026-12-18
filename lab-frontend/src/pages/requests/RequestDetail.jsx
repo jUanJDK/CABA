@@ -22,6 +22,7 @@ import { formatDate } from "../../lib/utils";
 import Button from "../../components/ui/Button";
 import Badge from "../../components/ui/Badge";
 import Swal from "sweetalert2";
+import { REVIEW_COLORS, REVIEW_LABELS } from "../../components/samples/reviewLabels";
 
 const statusLabels = {
   EN_ESPERA: "En espera",
@@ -72,6 +73,8 @@ export default function RequestDetail() {
   const [samples, setSamples] = useState([]);
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState('');
+  const [check, setCheck] = useState(null);
+  const [checkError, setCheckError] = useState('');
 
   const loadRequestData = useCallback(async () => {
     try {
@@ -89,17 +92,43 @@ export default function RequestDetail() {
     }
   }, [id]);
 
+  const loadCheck = useCallback(async () => {
+    try {
+      setCheck(await requestService.checkReport(id));
+      setCheckError('');
+    } catch (error) {
+      setCheckError(error.response?.data?.message || 'No se pudo revisar el estado del informe.');
+    }
+  }, [id]);
+
   useEffect(() => {
     loadRequestData();
-  }, [loadRequestData]);
+    loadCheck();
+  }, [loadRequestData, loadCheck]);
 
-  const allFinished = samples.length > 0 && samples.every((s) => s.status === 'TERMINADO');
+  const preview = async () => {
+    const tab = window.open('about:blank', '_blank');
+    setDownloading('vista');
+    try {
+      const response = await requestService.previewReport(id);
+      const url = URL.createObjectURL(response.data);
+      if (tab) tab.location.href = url;
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (error) {
+      tab?.close();
+      let message = 'No se pudo generar la vista previa.';
+      try { message = JSON.parse(await error.response.data.text()).message || message; } catch { /* sin mensaje legible */ }
+      await Swal.fire({ icon: 'error', title: 'Vista previa no disponible', text: message, confirmButtonColor: '#009933' });
+    }
+    setDownloading('');
+  };
 
   const download = async (kind, formato) => {
     setDownloading(`${kind}-${formato}`);
     const fetchFile = kind === 'informe' ? requestService.downloadReport : requestService.downloadRequestForm;
     await downloadDocument(() => fetchFile(id, formato), `${kind}-${request.requestNumber}.${formato}`);
     setDownloading('');
+    if (kind === 'informe') loadCheck();
   };
 
   if (loading) {
@@ -423,17 +452,81 @@ export default function RequestDetail() {
         </div>
       </div>
 
+      {/* Informe de resultados: estado de cada ensayo y generación */}
+      <div className="bg-white rounded-2xl border p-6 space-y-4" style={{ borderColor: '#E5E5E5' }}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-lg font-semibold" style={{ color: '#009933', fontFamily: "'Montserrat', sans-serif" }}>Informe de resultados</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" onClick={preview} disabled={Boolean(downloading) || !check?.ready} title={!check?.ready ? 'Disponible cuando todos los ensayos estén aprobados' : undefined}>
+              {downloading === 'vista' ? 'Preparando…' : 'Vista previa'}
+            </Button>
+            {['pdf', 'docx'].map((formato) => (
+              <Button key={formato} onClick={() => download('informe', formato)} disabled={Boolean(downloading) || !check?.ready} title={!check?.ready ? 'Se activa cuando todos los ensayos estén aprobados' : undefined}>
+                <Download className="w-4 h-4 mr-2" />
+                {downloading === `informe-${formato}` ? 'Generando...' : `Generar ${formato === 'pdf' ? 'PDF' : 'Word'}`}
+              </Button>
+            ))}
+          </div>
+        </div>
+
+        {checkError && <p className="text-sm" style={{ color: '#B91C1C' }}>{checkError}</p>}
+
+        {check && (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs uppercase" style={{ color: '#666666' }}>
+                    <th className="py-2 pr-4">Muestra</th>
+                    <th className="py-2 pr-4">Ensayo</th>
+                    <th className="py-2">Estado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {check.analyses.map((a) => (
+                    <tr key={a.id} className="border-t" style={{ borderColor: '#F0F0F0' }}>
+                      <td className="py-2 pr-4">
+                        <button type="button" className="underline" style={{ color: '#009933' }} onClick={() => navigate(`/samples/${a.sampleId}`)}>{a.sampleLabel}</button>
+                      </td>
+                      <td className="py-2 pr-4">{a.serviceName}</td>
+                      <td className="py-2"><Badge className={REVIEW_COLORS[a.reviewStatus] || REVIEW_COLORS.PENDIENTE}>{REVIEW_LABELS[a.reviewStatus] || a.reviewStatus}</Badge></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {check.blockers.length > 0 && (
+              <div className="rounded-xl px-4 py-3 text-sm" style={{ backgroundColor: '#FEF2F2', color: '#B91C1C' }}>
+                <p className="font-semibold mb-1">Antes de generar el informe:</p>
+                <ul className="list-disc pl-5 space-y-0.5">{check.blockers.map((b) => <li key={b}>{b}</li>)}</ul>
+              </div>
+            )}
+            {check.warnings.length > 0 && (
+              <div className="rounded-xl px-4 py-3 text-sm" style={{ backgroundColor: '#FFFBEB', color: '#92400E' }}>
+                <p className="font-semibold mb-1">Revisa estas celdas, quedarán como «Por definir»:</p>
+                <ul className="list-disc pl-5 space-y-0.5">{check.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
+              </div>
+            )}
+            {check.versions?.length > 0 && (
+              <p className="text-xs" style={{ color: '#666666' }}>
+                Versiones generadas: {check.versions.map((v) => `v${v.versionNumber} (${new Date(v.generatedAt).toLocaleDateString('es-EC')})`).join(', ')}
+              </p>
+            )}
+          </>
+        )}
+      </div>
+
       {/* Botón para acciones adicionales */}
       <div className="flex flex-wrap items-center justify-end gap-4">
-        {['solicitud', 'informe'].map((kind) => (
+        {['solicitud'].map((kind) => (
           <div key={kind} className="flex items-center gap-2">
             <span className="text-sm font-medium" style={{ color: '#666666' }}>{kind === 'informe' ? 'Informe' : 'Solicitud'}</span>
             {['pdf', 'docx'].map((formato) => (
               <Button
                 key={formato}
                 onClick={() => download(kind, formato)}
-                disabled={Boolean(downloading) || (kind === 'informe' && !allFinished)}
-                title={kind === 'informe' && !allFinished ? 'Disponible cuando todas las muestras tengan el informe emitido' : undefined}
+                disabled={Boolean(downloading)}
               >
                 <Download className="w-4 h-4 mr-2" />
                 {downloading === `${kind}-${formato}` ? 'Generando...' : formato === 'pdf' ? 'PDF' : 'Word'}

@@ -10,6 +10,9 @@ const {
   patchNoReactivesUsed,
   emitReport,
   postResult,
+  postResultVersion,
+  getResultVersions,
+  postReview,
   getKanban,
   assignAnalista,
   getMyAnalyses
@@ -21,6 +24,9 @@ router.get('/my-analyses', getMyAnalyses);
 router.patch('/sample-services/:id/status', requireSampleServiceAccess, updateServiceStatus);
 router.patch('/sample-services/:id/no-reactives-used', requireSampleServiceAccess, patchNoReactivesUsed);
 router.post('/sample-services/:id/result', requireSampleServiceAccess, upload.array('archivos', 10), postResult);
+router.get('/sample-services/:id/versions', requireSampleServiceAccess, getResultVersions);
+router.post('/sample-services/:id/versions', requireSampleServiceAccess, upload.array('archivos', 10), postResultVersion);
+router.post('/sample-services/:id/review', requireAdmin, postReview);
 router.post('/:id/emit-report', requireAdmin, emitReport);
 router.get('/kanban', requireAdmin, getKanban);
 router.get('/:id', getSample);
