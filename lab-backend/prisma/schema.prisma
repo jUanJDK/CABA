@@ -26,6 +26,7 @@ model User {
   mensajesEnviados  Mensaje[] @relation("MensajesEnviados")  
   mensajesRecibidos Mensaje[] @relation("MensajesRecibidos")
   solicitudesReceptadas Request[] @relation("RequestReceptadoPor")
+  descuentosAplicados   Quote[]   @relation("QuoteDiscountBy")
   revisionesEnviosExternos ExternalRequestSubmission[] @relation("ExternalRequestReviewedBy")
 }
 
@@ -83,6 +84,11 @@ enum QuoteStatus {
   APPROVED
   CANCELLED
   CONVERTED
+enum DiscountType {
+  PERCENT
+  AMOUNT
+}
+
 }
 
 model Quote {
@@ -104,6 +110,15 @@ model Quote {
   items QuoteItem[]
   request Request?
   externalSubmission ExternalRequestSubmission?
+  // Descuento de toda la cotización: subtotal − descuento = base; el IVA va sobre la base.
+  discountType   DiscountType?
+  discountValue  Decimal?
+  discountAmount Decimal       @default(0)
+  discountReason String?
+  discountById   String?
+  discountBy     User?         @relation("QuoteDiscountBy", fields: [discountById], references: [id])
+  discountAt     DateTime?
+
   acuerdos AcuerdoConfidencialidad[]
   
   createdAt DateTime @default(now())

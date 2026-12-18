@@ -7,6 +7,7 @@ import {
   Printer,
   ThumbsUp,
   Pencil,
+  Trash2,
   Calendar,
   User,
   DollarSign,
@@ -23,6 +24,7 @@ import { formatDate } from "../../lib/utils";
 import { FileSignature, ShieldCheck } from 'lucide-react';
 import { acuerdoService } from '../../services/acuerdoService';
 import { downloadDocument } from '../../lib/downloadDocument';
+import { confirmAndDeleteQuote } from '../../lib/deleteQuote';
 
 const statusColors = {
   DRAFT: "bg-gray-100 text-gray-700 border-gray-200",
@@ -71,6 +73,10 @@ export default function QuoteDetail() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleDelete = async () => {
+    if (await confirmAndDeleteQuote(quote)) navigate("/quotes");
   };
 
   const handleApprove = async () => {
@@ -217,6 +223,27 @@ export default function QuoteDetail() {
                 <span>Subtotal</span>
                 <span>$${quote.subtotal?.toLocaleString("es-CL")}</span>
               </div>
+              ${
+                quote.discountAmount > 0
+                  ? `<div class="totals-row">
+                <span>Descuento${
+                  quote.discountType === "PERCENT"
+                    ? ` (${quote.discountValue}%)`
+                    : ""
+                }</span>
+                <span>-$${quote.discountAmount.toLocaleString("es-CL")}</span>
+              </div>
+              <div class="totals-row">
+                <span style="font-size:11px;color:#666">Motivo: ${String(
+                  quote.discountReason || "",
+                )
+                  .replace(/&/g, "&amp;")
+                  .replace(/</g, "&lt;")
+                  .replace(/>/g, "&gt;")}</span>
+                <span></span>
+              </div>`
+                  : ""
+              }
               <div class="totals-row">
                 <span>IVA (${quote.ivaPercent ?? 0}%)</span>
                 <span>$${quote.ivaAmount?.toLocaleString("es-CL")}</span>
@@ -400,6 +427,18 @@ export default function QuoteDetail() {
               >
                 <Pencil className="w-4 h-4 mr-2" />
                 Editar
+              </Button>
+            )}
+
+            {quote.status === "DRAFT" && !quote.request && (
+              <Button
+                variant="secondary"
+                onClick={handleDelete}
+                className="shadow-sm"
+                style={{ borderColor: "#FECACA", color: "#DC2626" }}
+              >
+                <Trash2 className="w-4 h-4 mr-2" />
+                Borrar borrador
               </Button>
             )}
 
@@ -668,6 +707,28 @@ export default function QuoteDetail() {
                   ${quote.subtotal?.toLocaleString("es-CL")}
                 </span>
               </div>
+              {quote.discountAmount > 0 && (
+                <>
+                  <div className="flex justify-between text-sm">
+                    <span style={{ color: "#666666" }}>
+                      Descuento
+                      {quote.discountType === "PERCENT"
+                        ? ` (${quote.discountValue}%)`
+                        : ""}
+                    </span>
+                    <span
+                      className="font-medium font-mono"
+                      style={{ color: "#B45309" }}
+                    >
+                      -${quote.discountAmount.toLocaleString("es-CL")}
+                    </span>
+                  </div>
+                  <p className="text-xs" style={{ color: "#666666" }}>
+                    Motivo: {quote.discountReason}
+                    {quote.discountBy ? ` · ${quote.discountBy}` : ""}
+                  </p>
+                </>
+              )}
               <div className="flex justify-between text-sm">
                 <span style={{ color: "#666666" }}>
                   IVA ({quote.ivaPercent ?? 0}%)

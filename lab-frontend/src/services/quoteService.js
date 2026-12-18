@@ -13,6 +13,15 @@ const adaptQuoteFromBackend = (backendQuote) => {
     subtotal: parseFloat(backendQuote.subtotal),
     ivaAmount: parseFloat(backendQuote.ivaAmount),
     total: parseFloat(backendQuote.total),
+    discountType: backendQuote.discountType ?? null,
+    discountValue:
+      backendQuote.discountValue != null
+        ? parseFloat(backendQuote.discountValue)
+        : null,
+    discountAmount: parseFloat(backendQuote.discountAmount) || 0,
+    discountReason: backendQuote.discountReason ?? null,
+    discountBy: backendQuote.discountBy?.fullName ?? null,
+    discountAt: backendQuote.discountAt ?? null,
     validUntil: backendQuote.validUntil,
     status: backendQuote.status || 'DRAFT',
     createdAt: backendQuote.createdAt,
@@ -56,4 +65,7 @@ export const quoteService = {
   },
 
   update: (id, data) => api.put(`/quotes/${id}`, data),
+
+  // Solo borradores sin solicitud ni acuerdo.
+  remove: (id) => api.delete(`/quotes/${id}`),
 };

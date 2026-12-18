@@ -1,4 +1,5 @@
 const { prisma } = require("../db/prisma");
+const { DEFAULT_MAX_DISCOUNT_PERCENT } = require("../services/quoteTotals");
 
 async function getLabInfo(req, res, next) {
   try {
@@ -57,4 +58,33 @@ async function updateIva(req, res, next) {
   }
 }
 
-module.exports = { getLabInfo, getIva, updateIva };
+const DISCOUNT_KEY = 'descuento_max_percent';
+
+// Tope de descuento permitido en una cotización (en %). Por defecto 30.
+async function getDescuentoMax(req, res, next) {
+  try {
+    const config = await prisma.configuracionSistema.findUnique({ where: { clave: DISCOUNT_KEY } });
+    res.json({ maxPercent: config ? parseFloat(config.valor) : DEFAULT_MAX_DISCOUNT_PERCENT });
+  } catch (e) {
+    next(e);
+  }
+}
+
+async function updateDescuentoMax(req, res, next) {
+  try {
+    const value = Number(req.body?.maxPercent);
+    if (!Number.isFinite(value) || value < 0 || value > 100) {
+      return res.status(400).json({ message: 'El máximo de descuento debe estar entre 0 y 100.' });
+    }
+    const config = await prisma.configuracionSistema.upsert({
+      where: { clave: DISCOUNT_KEY },
+      update: { valor: String(value) },
+      create: { clave: DISCOUNT_KEY, valor: String(value) },
+    });
+    res.json({ maxPercent: parseFloat(config.valor) });
+  } catch (e) {
+    next(e);
+  }
+}
+
+module.exports = { getLabInfo, getIva, updateIva, getDescuentoMax, updateDescuentoMax };

@@ -8,7 +8,7 @@ const {
 } = require("../services/quote.service");
 const { convertQuoteToRequest } = require("../services/quoteConvert.service");
 const { quoteReceptionSchema } = require("../validators/request.schema");
-const { updateQuote } = require('../services/quote.service');
+const { updateQuote, deleteDraftQuote } = require('../services/quote.service');
 const { assertStatusChange } = require("../services/quoteStatus");
 const { lockRequest, releaseWaitingRequest } = require("../services/flowLinks");
 
@@ -28,7 +28,7 @@ async function cancelarVencidas() {
 async function postQuote(req, res, next) {
   try {
     const body = createQuoteSchema.parse(req.body);
-    const created = await createQuote(body);
+    const created = await createQuote({ ...body, userId: req.user?.sub ?? null });
     res.status(201).json(created);
   } catch (e) {
     next(e);
@@ -139,11 +139,20 @@ async function updateQuoteStatus(req, res, next) {
 async function putQuote(req, res, next) {
   try {
     const body = createQuoteSchema.parse(req.body);
-    const updated = await updateQuote(req.params.id, body);
+    const updated = await updateQuote(req.params.id, { ...body, userId: req.user?.sub ?? null });
     res.json(updated);
   } catch (e) {
     next(e);
   }
 }
 
-module.exports = { postQuote, getQuote, getQuotes, convertQuote, updateQuoteStatus, putQuote };
+async function removeQuote(req, res, next) {
+  try {
+    const deleted = await deleteDraftQuote(req.params.id);
+    res.json({ message: `Cotización ${deleted.quoteNumber} borrada`, ...deleted });
+  } catch (e) {
+    next(e);
+  }
+}
+
+module.exports = { postQuote, getQuote, getQuotes, convertQuote, updateQuoteStatus, putQuote, removeQuote };

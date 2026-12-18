@@ -12,6 +12,40 @@ function to2(n) {
   return Math.round(n * 100) / 100;
 }
 
+const { computeTotals, DEFAULT_MAX_DISCOUNT_PERCENT } = require("./quoteTotals");
+
+// Tope de descuento (en %) configurado en Ajustes; 30 si nunca se cambió.
+async function getMaxDiscountPercent(db = prisma) {
+  const config = await db.configuracionSistema.findUnique({ where: { clave: "descuento_max_percent" } });
+  const value = config ? parseFloat(config.valor) : NaN;
+  return Number.isFinite(value) ? value : DEFAULT_MAX_DISCOUNT_PERCENT;
+}
+
+function unitPrice(service, priceList) {
+  return Number(priceList === "ESTUDIANTE" ? service.priceStudent : service.priceExternal);
+}
+
+// Columnas de descuento para guardar. Si el descuento no cambió, conserva quién y cuándo lo puso.
+function discountColumns(totals, userId, previous = null) {
+  const d = totals.discount;
+  if (!d) {
+    return { discountType: null, discountValue: null, discountAmount: "0", discountReason: null, discountById: null, discountAt: null };
+  }
+  const unchanged =
+    previous &&
+    previous.discountType === d.type &&
+    Number(previous.discountValue) === d.value &&
+    (previous.discountReason ?? "") === d.reason;
+  return {
+    discountType: d.type,
+    discountValue: String(d.value),
+    discountAmount: String(totals.discountAmount),
+    discountReason: d.reason,
+    discountById: unchanged ? previous.discountById : userId ?? null,
+    discountAt: unchanged ? previous.discountAt : new Date(),
+  };
+}
+
 function generateQuoteNumber() {
   const d = new Date();
   const y = d.getFullYear();
@@ -29,6 +63,8 @@ async function createQuote({
   items,
   externalSubmissionId,
   requestId,
+  discount = null,
+  userId = null,
 }) {
   // 1) validar cliente
   const client = await prisma.client.findUnique({ where: { id: clientId } });
@@ -68,27 +104,20 @@ async function createQuote({
     throw err;
   }
 
-  // 3) calcular totales en centavos
-  let subtotal = 0;
-  const computedItems = items.map((it) => {
-    const s = map.get(it.serviceId);
-    const unit =
-      priceList === "ESTUDIANTE"
-        ? Number(s.priceStudent)
-        : Number(s.priceExternal);
-    const line = unit * it.quantity;
-    subtotal += line;
-    return {
-      serviceId: it.serviceId,
-      quantity: it.quantity,
-      unitPriceApplied: to2(unit),
-      lineSubtotal: to2(line),
-    };
+  // 3) calcular totales (un solo cálculo, con descuento y tope)
+  const totals = computeTotals({
+    lines: items.map((it) => ({ unit: unitPrice(map.get(it.serviceId), priceList), quantity: it.quantity })),
+    ivaPercent: ivaPct,
+    discount,
+    maxDiscountPercent: await getMaxDiscountPercent(),
   });
-
-  subtotal = to2(subtotal);
-  const ivaAmount = to2(subtotal * (ivaPct / 100));
-  const total = to2(subtotal + ivaAmount);
+  const computedItems = items.map((it, i) => ({
+    serviceId: it.serviceId,
+    quantity: it.quantity,
+    unitPriceApplied: totals.items[i].unitPriceApplied,
+    lineSubtotal: totals.items[i].lineSubtotal,
+  }));
+  const { subtotal, ivaAmount, total } = totals;
 
   // 4) guardar transacción
   const quoteNumber = generateQuoteNumber();
@@ -114,6 +143,7 @@ async function createQuote({
       subtotal: String(subtotal),
       ivaAmount: String(ivaAmount),
       total: String(total),
+      ...discountColumns(totals, userId),
       validUntil: validUntil ? new Date(validUntil) : null,
       items: {
         create: computedItems.map((ci) => ({
@@ -151,6 +181,7 @@ async function getQuoteById(id) {
     where: { id: numericId },
     include: {
       client: true,
+      discountBy: { select: { id: true, fullName: true } },
       items: {
         include: { service: true },
       },
@@ -177,7 +208,7 @@ async function listQuotes({ q, take = 20 }) {
   });
 }
 
-async function updateQuote(id, { clientId, priceList, ivaPercent, validUntil, items }) {
+async function updateQuote(id, { clientId, priceList, ivaPercent, validUntil, items, discount = null, userId = null }) {
   const numericId = parseInt(id, 10);
   
   const quote = await prisma.quote.findUnique({
@@ -211,24 +242,28 @@ async function updateQuote(id, { clientId, priceList, ivaPercent, validUntil, it
   });
   const map = new Map(services.map(s => [s.id, s]));
 
-  const ivaPct = Number(ivaPercent ?? 0);
-  let subtotal = 0;
-  const computedItems = items.map(it => {
-    const s = map.get(it.serviceId);
-    const unit = priceList === 'ESTUDIANTE' ? Number(s.priceStudent) : Number(s.priceExternal);
-    const line = unit * it.quantity;
-    subtotal += line;
-    return {
-      serviceId: it.serviceId,
-      quantity: it.quantity,
-      unitPriceApplied: to2(unit),
-      lineSubtotal: to2(line),
-    };
-  });
+  for (const it of items) {
+    if (!map.has(it.serviceId)) {
+      const err = new Error("Uno o más servicios no existen o están inactivos");
+      err.statusCode = 400;
+      throw err;
+    }
+  }
 
-  subtotal = to2(subtotal);
-  const ivaAmount = to2(subtotal * (ivaPct / 100));
-  const total = to2(subtotal + ivaAmount);
+  const ivaPct = Number(ivaPercent ?? 0);
+  const totals = computeTotals({
+    lines: items.map((it) => ({ unit: unitPrice(map.get(it.serviceId), priceList), quantity: it.quantity })),
+    ivaPercent: ivaPct,
+    discount,
+    maxDiscountPercent: await getMaxDiscountPercent(),
+  });
+  const computedItems = items.map((it, i) => ({
+    serviceId: it.serviceId,
+    quantity: it.quantity,
+    unitPriceApplied: totals.items[i].unitPriceApplied,
+    lineSubtotal: totals.items[i].lineSubtotal,
+  }));
+  const { subtotal, ivaAmount, total } = totals;
 
   return prisma.quote.update({
     where: { id: numericId },
@@ -239,6 +274,7 @@ async function updateQuote(id, { clientId, priceList, ivaPercent, validUntil, it
       subtotal: String(subtotal),
       ivaAmount: String(ivaAmount),
       total: String(total),
+      ...discountColumns(totals, userId, quote),
       validUntil: validUntil ? new Date(validUntil) : null,
       items: {
         deleteMany: {},  // eliminar items anteriores
@@ -250,9 +286,55 @@ async function updateQuote(id, { clientId, priceList, ivaPercent, validUntil, it
         }))
       }
     },
-    include: { client: true, items: { include: { service: true } } }
+    include: { client: true, discountBy: { select: { id: true, fullName: true } }, items: { include: { service: true } } }
   });
 }
 
-module.exports = { createQuote, getQuoteById, listQuotes, updateQuote };
+function deleteRuleError(message) {
+  const e = new Error(message);
+  e.statusCode = 409;
+  return e;
+}
+
+// Borra una cotización solo si sigue en borrador, sin solicitud ni acuerdos.
+// Sus líneas se borran en cascada. Si venía de un envío público, ese envío
+// queda aprobado y sin cotización (la columna se pone en null sola).
+async function deleteDraftQuote(id) {
+  const quoteId = Number(id);
+  if (!Number.isInteger(quoteId)) {
+    const e = new Error("ID de cotización inválido");
+    e.statusCode = 400;
+    throw e;
+  }
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "Quote" WHERE "id" = ${quoteId} FOR UPDATE`;
+    const quote = await tx.quote.findUnique({
+      where: { id: quoteId },
+      select: {
+        quoteNumber: true,
+        status: true,
+        request: { select: { id: true } },
+        _count: { select: { acuerdos: true } },
+      },
+    });
+    if (!quote) {
+      const e = new Error("Cotización no encontrada");
+      e.statusCode = 404;
+      throw e;
+    }
+    if (quote.status !== "DRAFT") {
+      throw deleteRuleError("Solo se pueden borrar cotizaciones en borrador. Las demás solo se anulan.");
+    }
+    if (quote.request) {
+      throw deleteRuleError("Esta cotización ya tiene una solicitud; no se puede borrar.");
+    }
+    if (quote._count.acuerdos > 0) {
+      throw deleteRuleError("Esta cotización tiene un acuerdo de confidencialidad generado; no se puede borrar.");
+    }
+    await tx.quote.delete({ where: { id: quoteId } });
+    return { id: quoteId, quoteNumber: quote.quoteNumber };
+  });
+}
+
+module.exports = { createQuote, getQuoteById, listQuotes, updateQuote, deleteDraftQuote };
 

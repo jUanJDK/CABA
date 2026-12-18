@@ -4,6 +4,7 @@ import {
   Plus,
   FileText,
   Eye,
+  Trash2,
   Search,
   ArrowUpDown,
   Calendar,
@@ -16,6 +17,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { quoteService } from "../../services/quoteService";
+import { confirmAndDeleteQuote } from "../../lib/deleteQuote";
 import { formatDate, formatCurrency } from "../../lib/utils";
 import Badge from "../../components/ui/Badge";
 import Button from "../../components/ui/Button";
@@ -72,6 +74,12 @@ export default function QuotesList() {
       // silently handled
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDelete = async (quote) => {
+    if (await confirmAndDeleteQuote(quote)) {
+      setQuotes((prev) => prev.filter((q) => q.id !== quote.id));
     }
   };
 
@@ -346,6 +354,14 @@ export default function QuotesList() {
                               onClick={() => handleConvert(quote.id)}
                             />
                           )}
+                          {quote.status === "DRAFT" && (
+                            <IconButton
+                              icon={Trash2}
+                              title="Borrar borrador"
+                              variant="red"
+                              onClick={() => handleDelete(quote)}
+                            />
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -429,6 +445,14 @@ export default function QuotesList() {
                         title="Convertir"
                         variant="gold"
                         onClick={() => handleConvert(quote.id)}
+                      />
+                    )}
+                    {quote.status === "DRAFT" && (
+                      <IconButton
+                        icon={Trash2}
+                        title="Borrar borrador"
+                        variant="red"
+                        onClick={() => handleDelete(quote)}
                       />
                     )}
                   </div>

@@ -7,6 +7,15 @@ const createQuoteSchema = z.object({
     .union([z.number(), z.string().regex(/^\d+(\.\d+)?$/)])
     .optional(),
   validUntil: z.string().datetime().nullable().optional(),
+  // Descuento de toda la cotización. El servidor valida tope y motivo y calcula el monto.
+  discount: z
+    .object({
+      type: z.enum(["PERCENT", "AMOUNT"]),
+      value: z.union([z.number(), z.string().trim()]).transform((v) => Number(String(v).replace(",", "."))),
+      reason: z.string().trim().max(500).optional().nullable(),
+    })
+    .nullable()
+    .optional(),
   items: z
     .array(
       z.object({

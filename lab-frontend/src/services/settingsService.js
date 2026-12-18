@@ -16,6 +16,16 @@ export const settingsService = {
     return response.data || response;
   },
 
+  getDescuentoMax: async () => {
+    const response = await api.get("/settings/descuento-max");
+    return response.data || response;
+  },
+
+  updateDescuentoMax: async (maxPercent) => {
+    const response = await api.put("/settings/descuento-max", { maxPercent });
+    return response.data || response;
+  },
+
   getRazones: async () => {
     const response = await api.get("/razones");
     return response.data || response;

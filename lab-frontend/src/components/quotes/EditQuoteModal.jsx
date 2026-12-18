@@ -11,6 +11,9 @@ import DatePicker from "../../components/ui/DatePicker";
 import { quoteService } from "../../services/quoteService";
 import Swal from "sweetalert2";
 import { settingsService } from "../../services/settingsService";
+import DiscountFields from "./DiscountFields";
+import { previewTotals, discountPayload, discountFromQuote } from "../../lib/quoteDiscount";
+import { useAuthStore } from "../../store/authStore";
 
 const toUTC = (dateStr) => {
   if (!dateStr) return null;
@@ -262,6 +265,9 @@ export default function EditQuoteModal({ isOpen, onClose, quote, onSaved }) {
 
   const [selectedService, setSelectedService] = useState("");
   const [quantity, setQuantity] = useState(1);
+  const isAdmin = useAuthStore((s) => s.user?.role) === "ADMIN";
+  const [discount, setDiscount] = useState({ type: "PERCENT", value: "", reason: "" });
+  const [maxDiscount, setMaxDiscount] = useState(30);
 
   useEffect(() => {
     if (isOpen && quote) {
@@ -272,11 +278,16 @@ export default function EditQuoteModal({ isOpen, onClose, quote, onSaved }) {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [clientsRes, servicesRes, ivaRes] = await Promise.all([
+      const [clientsRes, servicesRes, ivaRes, maxRes] = await Promise.all([
         clientService.getAll(),
         serviceService.getActive(),
         settingsService.getIva(),
+        isAdmin ? settingsService.getDescuentoMax().catch(() => null) : null,
       ]);
+      if (Number.isFinite(Number(maxRes?.maxPercent))) {
+        setMaxDiscount(Number(maxRes.maxPercent));
+      }
+      setDiscount(discountFromQuote(quote));
 
       // El cliente actual se mantiene aunque esté desactivado.
       setClients((clientsRes.data || []).filter((client) => client.isActive || client.id === quote.clientId));
@@ -351,11 +362,16 @@ export default function EditQuoteModal({ isOpen, onClose, quote, onSaved }) {
         subtotal += price * item.quantity;
       }
     });
-    const iva = subtotal * (formData.ivaPercent / 100);
-    return { subtotal, iva, total: subtotal + iva };
+    return previewTotals({
+      subtotal,
+      ivaPercent: formData.ivaPercent,
+      discount: isAdmin ? discount : null,
+      maxPercent: maxDiscount,
+    });
   };
 
   const handleSave = async () => {
+    if (totals.error) return;
     setSaving(true);
     try {
       await quoteService.update(quote.id, {
@@ -363,6 +379,8 @@ export default function EditQuoteModal({ isOpen, onClose, quote, onSaved }) {
         priceList: formData.priceList,
         ivaPercent: formData.ivaPercent,
         validUntil: toUTC(formData.validUntil),
+        // Solo ADMIN envía el descuento; null lo quita.
+        ...(isAdmin ? { discount: discountPayload(discount) } : {}),
         items: formData.items.map((i) => ({
           serviceId: i.serviceId,
           quantity: i.quantity,
@@ -633,6 +651,15 @@ export default function EditQuoteModal({ isOpen, onClose, quote, onSaved }) {
                 </table>
               </div>
 
+              {isAdmin && (
+                <DiscountFields
+                  value={discount}
+                  onChange={setDiscount}
+                  maxPercent={maxDiscount}
+                  error={totals.error}
+                />
+              )}
+
               {/* Totales */}
               <div className="flex justify-end">
                 <div
@@ -648,6 +675,14 @@ export default function EditQuoteModal({ isOpen, onClose, quote, onSaved }) {
                       ${totals.subtotal.toFixed(2)}
                     </span>
                   </div>
+                  {totals.discountAmount > 0 && (
+                    <div className="flex justify-between text-sm">
+                      <span style={{ color: "#666666" }}>Descuento</span>
+                      <span className="font-medium font-mono" style={{ color: "#B45309" }}>
+                        -${totals.discountAmount.toFixed(2)}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-sm">
                     <span style={{ color: "#666666" }}>
                       IVA ({formData.ivaPercent}%)
@@ -685,7 +720,7 @@ export default function EditQuoteModal({ isOpen, onClose, quote, onSaved }) {
         </Button>
         <Button
           onClick={handleSave}
-          disabled={saving || formData.items.length === 0 || !formData.clientId}
+          disabled={saving || formData.items.length === 0 || !formData.clientId || !!totals.error}
           style={{ backgroundColor: "#009933" }}
         >
           {saving ? "Guardando..." : "Guardar Cambios"}

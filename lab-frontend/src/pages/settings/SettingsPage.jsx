@@ -17,6 +17,8 @@ import { categoriaReactivoService } from "../../services/categoriaReactivoServic
 export default function SettingsPage() {
   const [iva, setIva] = useState("");
   const [currentIva, setCurrentIva] = useState(null);
+  const [descMax, setDescMax] = useState("");
+  const [currentDescMax, setCurrentDescMax] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -36,13 +38,18 @@ export default function SettingsPage() {
 
   const loadSettings = useCallback(async () => {
     try {
-      const [ivaData, razonesData, categoriasData] = await Promise.all([
+      const [ivaData, razonesData, categoriasData, descData] = await Promise.all([
         settingsService.getIva(),
         settingsService.getRazones(),
         categoriaReactivoService.getAll(),
+        settingsService.getDescuentoMax().catch(() => null),
       ]);
       setIva(String(ivaData.iva));
       setCurrentIva(ivaData.iva);
+      if (descData) {
+        setDescMax(String(descData.maxPercent));
+        setCurrentDescMax(descData.maxPercent);
+      }
       setRazones(Array.isArray(razonesData) ? razonesData : []);
       setCategorias(
         Array.isArray(categoriasData.data) ? categoriasData.data : [],
@@ -57,6 +64,41 @@ export default function SettingsPage() {
   useEffect(() => {
     loadSettings();
   }, [loadSettings]);
+
+  const handleSaveDescMax = async () => {
+    const n = parseFloat(descMax);
+    if (isNaN(n) || n < 0 || n > 100) {
+      await Swal.fire({
+        icon: "error",
+        title: "Valor inválido",
+        text: "El tope de descuento debe estar entre 0 y 100",
+        confirmButtonColor: "#009933",
+      });
+      return;
+    }
+    setSaving(true);
+    try {
+      await settingsService.updateDescuentoMax(n);
+      setCurrentDescMax(n);
+      await Swal.fire({
+        icon: "success",
+        title: "Tope actualizado",
+        text: `Descuento máximo: ${n}%`,
+        confirmButtonColor: "#009933",
+        timer: 2000,
+        timerProgressBar: true,
+      });
+    } catch {
+      await Swal.fire({
+        icon: "error",
+        title: "Error",
+        text: "No se pudo actualizar el tope de descuento",
+        confirmButtonColor: "#dc3545",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const handleSaveIva = async () => {
     const ivaNum = parseFloat(iva);
@@ -359,6 +401,62 @@ export default function SettingsPage() {
           * Las cotizaciones ya creadas no se verán afectadas.
         </p>
       </div>
+
+      {/* Tarjeta Tope de descuento */}
+      {currentDescMax !== null && (
+        <div
+          className="bg-white rounded-2xl border p-6 shadow-sm"
+          style={{ borderColor: "#E5E5E5" }}
+        >
+          <div className="flex items-center gap-2 mb-4">
+            <div
+              className="w-8 h-8 rounded-lg flex items-center justify-center"
+              style={{ backgroundColor: "#E8F5E9" }}
+            >
+              <Percent className="w-4 h-4" style={{ color: "#009933" }} />
+            </div>
+            <div>
+              <h2 className="text-base font-semibold" style={{ color: "#333333" }}>
+                Tope de descuento
+              </h2>
+              <p className="text-xs" style={{ color: "#666666" }}>
+                Máximo que ADMIN puede descontar en una cotización (sobre el subtotal)
+              </p>
+            </div>
+          </div>
+          <div className="flex items-end gap-3">
+            <div className="flex-1 max-w-xs">
+              <label
+                htmlFor="desc-max"
+                className="block text-sm font-medium mb-1"
+                style={{ color: "#333333" }}
+              >
+                Porcentaje máximo (%)
+              </label>
+              <input
+                id="desc-max"
+                type="number"
+                min="0"
+                max="100"
+                step="0.5"
+                value={descMax}
+                onChange={(e) => setDescMax(e.target.value)}
+                className="w-full px-3 py-2 border rounded-xl text-sm focus:outline-none focus:ring-2"
+                style={{ borderColor: "#E5E5E5" }}
+              />
+            </div>
+            <button
+              onClick={handleSaveDescMax}
+              disabled={saving || descMax === String(currentDescMax)}
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-medium text-sm text-white disabled:opacity-50"
+              style={{ backgroundColor: "#009933" }}
+            >
+              <Save className="w-4 h-4" />
+              {saving ? "Guardando..." : "Guardar"}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Tarjeta Razones de Consumo */}
       <div

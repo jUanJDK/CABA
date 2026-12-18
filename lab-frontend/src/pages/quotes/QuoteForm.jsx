@@ -2,6 +2,9 @@
 import { useState, Fragment, useEffect } from "react";
 import { Listbox, Transition } from "@headlessui/react";
 import DatePicker from "../../components/ui/DatePicker";
+import DiscountFields from "../../components/quotes/DiscountFields";
+import { previewTotals, discountPayload } from "../../lib/quoteDiscount";
+import { useAuthStore } from "../../store/authStore";
 import {
   Trash2,
   Plus,
@@ -302,6 +305,19 @@ export default function QuoteForm({
   const [selectedService, setSelectedService] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [showSuccess, setShowSuccess] = useState(false);
+  const isAdmin = useAuthStore((s) => s.user?.role) === "ADMIN";
+  const [discount, setDiscount] = useState({ type: "PERCENT", value: "", reason: "" });
+  const [maxDiscount, setMaxDiscount] = useState(30);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    import("../../services/settingsService")
+      .then(({ settingsService }) => settingsService.getDescuentoMax())
+      .then((d) => {
+        if (Number.isFinite(Number(d?.maxPercent))) setMaxDiscount(Number(d.maxPercent));
+      })
+      .catch(() => {});
+  }, [isAdmin]);
 
   // Agrega este useEffect para cargar el IVA al montar
   useEffect(() => {
@@ -372,7 +388,11 @@ export default function QuoteForm({
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    if (totals.error) return;
     onSubmit({
+      ...(isAdmin && discountPayload(discount)
+        ? { discount: discountPayload(discount) }
+        : {}),
       clientId: formData.clientId,
       priceList: formData.priceList,
       ivaPercent: formData.ivaPercent,
@@ -398,9 +418,12 @@ export default function QuoteForm({
         subtotal += price * item.quantity;
       }
     });
-    const iva = subtotal * (formData.ivaPercent / 100);
-    const total = subtotal + iva;
-    return { subtotal: subtotal || 0, iva: iva || 0, total: total || 0 };
+    return previewTotals({
+      subtotal,
+      ivaPercent: formData.ivaPercent,
+      discount: isAdmin ? discount : null,
+      maxPercent: maxDiscount,
+    });
   };
 
   const totals = calculateDisplayPrices();
@@ -833,6 +856,15 @@ export default function QuoteForm({
               </table>
             </div>
 
+            {isAdmin && (
+              <DiscountFields
+                value={discount}
+                onChange={setDiscount}
+                maxPercent={maxDiscount}
+                error={totals.error}
+              />
+            )}
+
             {/* Totales */}
             <div className="flex justify-end">
               <div
@@ -845,6 +877,14 @@ export default function QuoteForm({
                     ${totals.subtotal.toLocaleString("es-CL")}
                   </span>
                 </div>
+                {totals.discountAmount > 0 && (
+                  <div className="flex justify-between text-sm">
+                    <span style={{ color: "#666666" }}>Descuento</span>
+                    <span className="font-medium" style={{ color: "#B45309" }}>
+                      -${totals.discountAmount.toLocaleString("es-CL")}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between text-sm">
                   <span style={{ color: "#666666" }}>
                     IVA ({formData.ivaPercent}%)
