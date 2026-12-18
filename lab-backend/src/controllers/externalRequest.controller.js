@@ -1,5 +1,6 @@
 const { z } = require('zod');
 const { prisma } = require('../db/prisma');
+const { emailDomainExists } = require('../services/emailDomainCheck');
 const { createExternalRequestSchema, reviewExternalRequestSchema, spanishError, describeIssues } = require('../validators/externalRequest.schema');
 const {
   createExternalSubmission,
@@ -35,6 +36,13 @@ async function postPublicSubmission(req, res, next) {
     return res.status(400).json({
       message: 'Revisa los datos del formulario.',
       issues: describeIssues(parsed.error.issues),
+    });
+  }
+
+  if (!(await emailDomainExists(parsed.data.email))) {
+    return res.status(400).json({
+      message: 'Revisa los datos del formulario.',
+      issues: [{ field: 'email', message: 'Correo electrónico: ese dominio no existe o no recibe correo, revisa cómo lo escribiste' }],
     });
   }
 
