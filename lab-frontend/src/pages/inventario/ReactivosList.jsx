@@ -338,7 +338,7 @@ export default function ReactivosList() {
                   ].map((h, i) => (
                     <th
                       key={h}
-                      className={`px-6 py-4 font-medium ${i === 2 || i === 3 ? "text-right" : i === 4 || i === 5 ? "text-center" : "text-left"}`}
+                      className={`px-3 2xl:px-6 py-4 font-medium ${i === 2 || i === 3 ? "text-right" : i === 4 || i === 5 ? "text-center" : "text-left"}`}
                       style={{ color: "#666666" }}
                     >
                       {h}
@@ -354,7 +354,7 @@ export default function ReactivosList() {
                       key={reactivo.id}
                       className="hover:bg-gray-50/50 transition-colors"
                     >
-                      <td className="px-6 py-4">
+                      <td className="px-3 2xl:px-6 py-4">
                         <div
                           className="font-medium"
                           style={{ color: "#009933" }}
@@ -368,7 +368,7 @@ export default function ReactivosList() {
                           {reactivo.codigo}
                         </div>
                       </td>
-                      <td className="px-6 py-4">
+                      <td className="px-3 2xl:px-6 py-4">
                         <span
                           className="text-xs px-2.5 py-1 rounded-full"
                           style={{
@@ -380,7 +380,7 @@ export default function ReactivosList() {
                         </span>
                       </td>
                       <td
-                        className="px-6 py-4 text-right font-mono font-medium"
+                        className="px-3 2xl:px-6 py-4 text-right font-mono font-medium"
                         style={{ color: bajo ? "#DC2626" : "#009933" }}
                       >
                         {formatQuantity(parseQuantity(String(reactivo.stockActual || '0')))}{" "}
@@ -389,7 +389,7 @@ export default function ReactivosList() {
                         </span>
                       </td>
                       <td
-                        className="px-6 py-4 text-right font-mono"
+                        className="px-3 2xl:px-6 py-4 text-right font-mono"
                         style={{ color: "#666666" }}
                       >
                         {formatQuantity(parseQuantity(String(reactivo.stockMinimo || '0')))}{" "}
@@ -397,10 +397,10 @@ export default function ReactivosList() {
                           {UNIDADES[reactivo.unidad]}
                         </span>
                       </td>
-                      <td className="px-6 py-4 text-center">
+                      <td className="px-3 2xl:px-6 py-4 text-center">
                         <StockBadge bajo={bajo} />
                       </td>
-                      <td className="px-6 py-4 text-center">
+                      <td className="px-3 2xl:px-6 py-4 text-center">
                         <div className="flex justify-center gap-2">
                           <IconButton
                             icon={Edit}

@@ -428,7 +428,8 @@ export default function EquiposList() {
                         />
                       </div>
                       <h3
-                        className="font-semibold truncate"
+                        className="font-semibold leading-snug break-words"
+                        title={equipo.nombre}
                         style={{
                           color: "#009933",
                           fontFamily: "'Montserrat', sans-serif",
@@ -537,7 +538,7 @@ export default function EquiposList() {
                         style={{ color: "#666666" }}
                       />
                       <span
-                        className="text-xs truncate"
+                        className="text-xs break-words"
                         style={{ color: "#666666" }}
                       >
                         {equipo.ubicacion}

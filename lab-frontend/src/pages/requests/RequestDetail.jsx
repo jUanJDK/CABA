@@ -14,6 +14,7 @@ import {
   XCircle,
   AlertCircle,
   Download,
+  ClipboardList,
 } from "lucide-react";
 import { requestService } from "../../services/requestService";
 import { downloadDocument } from "../../lib/downloadDocument";
@@ -26,7 +27,8 @@ const statusLabels = {
   EN_ESPERA: "En espera",
   OPEN: "Abierta",
   IN_PROGRESS: "En Progreso",
-  COMPLETED: "Completada",
+  READY_REPORT: "Listo para informe",
+  DONE: "Completada",
   CANCELLED: "Cancelada",
 };
 
@@ -34,7 +36,8 @@ const statusIcons = {
   EN_ESPERA: Clock,
   OPEN: Clock,
   IN_PROGRESS: PlayCircle,
-  COMPLETED: CheckCircle,
+  READY_REPORT: ClipboardList,
+  DONE: CheckCircle,
   CANCELLED: XCircle,
 };
 
@@ -165,7 +168,8 @@ export default function RequestDetail() {
           <Badge variant={
             request.status === 'OPEN' ? 'utm_green' :
             request.status === 'IN_PROGRESS' ? 'utm_gold' :
-            request.status === 'COMPLETED' ? 'utm_gray' :
+            request.status === 'READY_REPORT' ? 'utm_green' :
+            request.status === 'DONE' ? 'utm_gray' :
             'utm_gray'
           } className="px-4 py-2 text-sm">
             <StatusIcon className="w-4 h-4 mr-2 inline" />

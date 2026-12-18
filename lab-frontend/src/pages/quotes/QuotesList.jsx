@@ -255,7 +255,7 @@ export default function QuotesList() {
                   ].map((h, i) => (
                     <th
                       key={h}
-                      className={`px-6 py-4 text-xs font-medium uppercase tracking-wider ${i === 5 ? "text-right" : "text-left"}`}
+                      className={`px-3 2xl:px-6 py-4 text-xs font-medium uppercase tracking-wider ${i === 5 ? "text-right" : "text-left"}`}
                       style={{ color: "#666666" }}
                     >
                       {h}
@@ -271,7 +271,7 @@ export default function QuotesList() {
                       key={quote.id}
                       className="hover:bg-gray-50/50 transition-colors"
                     >
-                      <td className="px-6 py-4 whitespace-nowrap">
+                      <td className="px-3 2xl:px-6 py-4 whitespace-nowrap">
                         <span
                           className="font-mono text-sm font-medium"
                           style={{ color: "#333333" }}
@@ -279,7 +279,7 @@ export default function QuotesList() {
                           {quote.quoteNumber}
                         </span>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
+                      <td className="px-3 2xl:px-6 py-4 whitespace-nowrap">
                         <div className="flex items-center gap-2">
                           <Users
                             className="w-4 h-4"
@@ -293,7 +293,7 @@ export default function QuotesList() {
                           </span>
                         </div>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
+                      <td className="px-3 2xl:px-6 py-4 whitespace-nowrap">
                         <div className="flex items-center gap-2">
                           <Calendar
                             className="w-4 h-4"
@@ -307,7 +307,7 @@ export default function QuotesList() {
                           </span>
                         </div>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
+                      <td className="px-3 2xl:px-6 py-4 whitespace-nowrap">
                         <span
                           className="font-mono font-medium"
                           style={{ color: "#009933" }}
@@ -315,7 +315,7 @@ export default function QuotesList() {
                           {formatCurrency(quote.total)}
                         </span>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
+                      <td className="px-3 2xl:px-6 py-4 whitespace-nowrap">
                         <Badge
                           className={
                             estaVencida(quote)
@@ -329,7 +329,7 @@ export default function QuotesList() {
                             : (statusLabels[quote.status] ?? quote.status)}
                         </Badge>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-right">
+                      <td className="px-3 2xl:px-6 py-4 whitespace-nowrap text-right">
                         <div className="flex items-center justify-end gap-2">
                           <Link to={`/quotes/${quote.id}`}>
                             <IconButton

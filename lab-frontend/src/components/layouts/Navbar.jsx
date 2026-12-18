@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import useNarrowScreen from "../../hooks/useNarrowScreen";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Bell, ChevronDown, Moon, Sun } from "lucide-react";
 import { useAuthStore } from "../../store/authStore";
@@ -127,15 +128,16 @@ export default function Navbar() {
     setShowNotifMenu(false);
   };
 
-  const sidebarWidth = sidebarCollapsed ? "left-20" : "left-64";
+  const narrow = useNarrowScreen();
+  const sidebarWidth = sidebarCollapsed || narrow ? "left-0 md:left-[130px]" : "left-0 md:left-[306px]";
 
   return (
     <>
       <nav
-        className={`bg-white border-b fixed top-0 right-0 h-16 z-20 transition-all duration-300 ${sidebarWidth} ${scrolled ? "shadow-md" : ""}`}
+        className={`bg-white border-b fixed top-0 right-0 md:top-[25px] md:right-[25px] md:rounded-2xl md:border md:border-gray-100 h-16 z-20 transition-all duration-300 ${sidebarWidth} ${scrolled ? "shadow-md" : ""}`}
         style={{ borderBottomColor: "#E5E5E5" }}
       >
-        <div className="h-full px-6 flex items-center justify-between">
+        <div className="h-full pl-16 pr-4 md:px-6 flex items-center justify-between">
           <h1 className="text-xl font-semibold" style={{ color: "#009933" }}>
             {getPageTitle(location.pathname)}
           </h1>

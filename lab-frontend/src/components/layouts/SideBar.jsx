@@ -5,7 +5,9 @@ import {
   FileText, ClipboardList, FlaskConical, Users, Beaker,
   BarChart3, Settings, ChevronRight, ChevronLeft, Menu, X, Microscope, FolderOpen, MessageSquare
 } from 'lucide-react';
-import { fonts } from '../../styles/tokens';
+import cabaLogo from '../../assets/logos/caba-blanco.png';
+import cabaIcon from '../../assets/logos/caba-icon.png';
+import useNarrowScreen from '../../hooks/useNarrowScreen';
 
 //Navigation config
 
@@ -64,7 +66,7 @@ function NavItem({ item, collapsed, onClick }) {
       to={item.path}
       onClick={onClick}
       className={({ isActive }) =>
-        `flex items-center px-3 py-2 rounded-lg text-sm transition-colors ${collapsed ? 'justify-center' : ''} ${isActive ? 'active' : ''}`
+        `flex items-center px-3 py-1.5 rounded-lg text-sm transition-colors ${collapsed ? 'justify-center' : ''} ${isActive ? 'active' : ''}`
       }
       style={({ isActive }) => ({
         backgroundColor: isActive ? '#FFCC33' : 'transparent',
@@ -97,16 +99,16 @@ function NavItem({ item, collapsed, onClick }) {
 
 function NavSection({ section, collapsed, onNavClick }) {
   return (
-    <div className="mb-6">
+    <div className="mb-3">
       {!collapsed && (
         <h3
-          className="text-xs font-semibold uppercase tracking-wider mb-2"
+          className="text-xs font-semibold uppercase tracking-wider mb-1"
           style={{ color: '#FFFFFF' }}
         >
           {section.title}
         </h3>
       )}
-      <ul className="space-y-1">
+      <ul className="space-y-0.5">
         {section.items.map((item) => (
           <li key={item.path}>
             <NavItem item={item} collapsed={collapsed} onClick={onNavClick} />
@@ -117,16 +119,13 @@ function NavSection({ section, collapsed, onNavClick }) {
   );
 }
 
-function BrandHeader({ collapsed }) {
+function BrandHeader({ collapsed, bordered = true }) {
   return (
-    <div className="p-5 border-b" style={{ borderColor: '#FFCC33' }}>
+    <div className={`p-2 ${bordered ? 'border-b' : ''}`} style={{ borderColor: '#FFCC33' }}>
       {collapsed ? (
-        <h1 className="text-xl font-bold text-center" style={{ color: '#FFCC33', fontFamily: fonts.heading }}>C</h1>
+        <img src={cabaIcon} alt="CABA UTM" title="CABA UTM" className="mx-auto h-10 w-10 rounded-full" />
       ) : (
-        <>
-          <h1 className="text-xl font-bold" style={{ color: '#FFCC33', fontFamily: fonts.heading }}>CABA UTM</h1>
-          <p className="text-xs mt-1" style={{ color: '#FFFFFF' }}>Centro de Análisis Biológico y Agroalimentario</p>
-        </>
+        <img src={cabaLogo} alt="CABA, Centro de Análisis Biológico y Agroalimentario" className="mx-auto h-16 w-auto" />
       )}
     </div>
   );
@@ -143,6 +142,7 @@ export default function Sidebar() {
     const saved = localStorage.getItem('sidebarCollapsed');
     return saved !== null ? JSON.parse(saved) : false;
   });
+  const narrow = useNarrowScreen();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
 
@@ -206,46 +206,48 @@ export default function Sidebar() {
   }
 
   //Desktop
-  const sidebarWidth = isCollapsed ? 'w-20' : 'w-64';
+  const collapsed = isCollapsed || narrow;
+  const sidebarWidth = collapsed ? 'w-20' : 'w-64';
 
   return (
     <>
       <aside
-        className={`${sidebarWidth} h-screen fixed left-0 top-0 transition-all duration-300 ease-in-out z-30 flex flex-col shadow-xl`}
+        className={`${sidebarWidth} h-screen fixed left-0 top-0 md:left-[25px] md:top-[25px] md:h-[calc(100vh-50px)] md:rounded-2xl transition-all duration-300 ease-in-out z-30 flex flex-col shadow-xl`}
         style={{ backgroundColor: '#009933' }}
       >
         <div
-          className={`p-5 border-b flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'}`}
+          className={`p-2 border-b flex items-center ${collapsed ? 'justify-center' : 'justify-between'}`}
           style={{ borderColor: '#FFCC33' }}
         >
-          <BrandHeader collapsed={isCollapsed} />
+          <BrandHeader collapsed={collapsed} bordered={false} />
         </div>
 
-        <button
+        {!narrow && <button
           onClick={handleToggleCollapse}
           className="absolute -right-3 top-20 rounded-full p-1.5 transition-colors shadow-lg border z-40"
           style={{ backgroundColor: '#009933', borderColor: '#FFCC33', color: '#FFCC33' }}
           onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#00802b')}
           onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#009933')}
-          title={isCollapsed ? 'Expandir sidebar' : 'Colapsar sidebar'}
+          title={collapsed ? 'Expandir sidebar' : 'Colapsar sidebar'}
         >
-          {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-        </button>
+          {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+        </button>}
 
-        <nav className="flex-1 p-4 overflow-y-auto">
+        <nav className="flex-1 min-h-0 px-3 pt-3 pb-6 overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.4)_transparent]">
           {navigation.map((section) => (
             <NavSection
               key={section.title}
               section={section}
-              collapsed={isCollapsed}
+              collapsed={collapsed}
               onNavClick={undefined}
             />
           ))}
         </nav>
+        <div className="pointer-events-none -mt-6 h-6 flex-shrink-0 bg-gradient-to-t from-[#009933] to-transparent" aria-hidden="true" />
 
-        {!isCollapsed && (
-          <div className="p-4 border-t" style={{ borderColor: '#FFCC33' }}>
-            <p className="text-xs text-center" style={{ color: '#FFFFFF' }}>
+        {!collapsed && (
+          <div className="px-3 py-2 border-t" style={{ borderColor: '#FFCC33' }}>
+            <p className="text-[10px] leading-tight text-center" style={{ color: '#FFFFFF' }}>
               Centro de Análisis Biológico y Agroalimentario
             </p>
           </div>

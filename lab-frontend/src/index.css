@@ -61,3 +61,21 @@ div.swal2-popup button.swal2-styled.swal2-cancel:hover { background: #f3f4f6; }
 div.swal2-popup button.swal2-styled:focus-visible { outline: 3px solid rgb(0 153 51 / 0.35); outline-offset: 2px; box-shadow: none; }
 div.swal2-popup .swal2-timer-progress-bar { background: var(--color-utm-green); }
 div.swal2-popup.swal2-toast { border-radius: 0.75rem; font-family: 'Montserrat', sans-serif; }
+
+/* Panel: las tablas con celdas de 24 px laterales se aprietan cuando falta ancho
+   (el panel flotante deja menos espacio). A partir de 1536 px vuelven a su tamaño. */
+@media (max-width: 1535px) {
+  main table :is(th, td)[class*="px-6"] {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+}
+
+/* Entrada suave de cada página del panel. No deja ningún transform activo al terminar:
+   un transform permanente haría que las ventanas "fixed" (modales) se posicionen respecto
+   a la página y queden por debajo de la barra superior y del pie. */
+@keyframes paginaEntra {
+  from { opacity: 0; transform: translateY(1rem); }
+  to   { opacity: 1; transform: none; }
+}
+.pagina-entra { animation: paginaEntra 0.4s ease-out; }

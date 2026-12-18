@@ -55,7 +55,7 @@ export default function KanbanColumn({
     <div 
       className={`
         flex-shrink-0 
-        w-full sm:w-80 
+        w-full sm:w-auto sm:min-w-[230px] sm:flex-1 
         rounded-xl 
         border
         shadow-sm 

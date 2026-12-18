@@ -19,7 +19,8 @@ const statusLabels = {
   EN_ESPERA:   'En espera',
   OPEN:        'Abierta',
   IN_PROGRESS: 'En Progreso',
-  COMPLETED:   'Completada',
+  READY_REPORT: 'Listo para informe',
+  DONE:        'Completada',
   CANCELLED:   'Cancelada',
 };
 
@@ -27,7 +28,8 @@ const statusIcons = {
   EN_ESPERA:   Clock,
   OPEN:        Clock,
   IN_PROGRESS: PlayCircle,
-  COMPLETED:   CheckCircle,
+  READY_REPORT: ClipboardList,
+  DONE:        CheckCircle,
   CANCELLED:   XCircle,
 };
 
@@ -35,7 +37,8 @@ const statusVariant = {
   EN_ESPERA:   'utm_gray',
   OPEN:        'utm_green',
   IN_PROGRESS: 'utm_gold',
-  COMPLETED:   'utm_gray',
+  READY_REPORT: 'utm_green',
+  DONE:        'utm_gray',
   CANCELLED:   'utm_gray',
 };
 
@@ -98,7 +101,7 @@ export default function RequestsList() {
         <StatCard icon={ClipboardList} label="Total"       value={activeRequests.length}                                  variant="green" />
         <StatCard icon={Clock}         label="En espera"   value={requests.length - activeRequests.length}                 variant="gold"  />
         <StatCard icon={PlayCircle}    label="En Progreso" value={requests.filter(r => r.status === 'IN_PROGRESS').length} variant="green" />
-        <StatCard icon={CheckCircle}   label="Completadas" value={requests.filter(r => r.status === 'COMPLETED').length}   variant="green" />
+        <StatCard icon={CheckCircle}   label="Completadas" value={requests.filter(r => r.status === 'DONE').length}   variant="green" />
         <StatCard icon={Package}       label="Muestras"    value={countSamples(activeRequests)}                            variant="gold"  />
       </div>
 
@@ -127,7 +130,8 @@ export default function RequestsList() {
               <option value="EN_ESPERA">En espera</option>
               <option value="OPEN">Abierta</option>
               <option value="IN_PROGRESS">En Progreso</option>
-              <option value="COMPLETED">Completada</option>
+              <option value="READY_REPORT">Listo para informe</option>
+              <option value="DONE">Completada</option>
               <option value="CANCELLED">Cancelada</option>
             </select>
             <Button
@@ -167,7 +171,7 @@ export default function RequestsList() {
                   {['N° Solicitud', 'Cliente', 'Fecha', 'Cotización', 'Muestras', 'Estado', 'Acciones'].map((h, i) => (
                     <th
                       key={h}
-                      className={`px-6 py-4 text-xs font-medium uppercase tracking-wider ${i === 6 ? 'text-right' : 'text-left'}`}
+                      className={`px-3 2xl:px-6 py-4 text-xs font-medium uppercase tracking-wider ${i === 6 ? 'text-right' : 'text-left'}`}
                       style={{ color: '#666666' }}
                     >
                       {h}
@@ -180,24 +184,24 @@ export default function RequestsList() {
                   const StatusIcon = statusIcons[request.status] ?? ClipboardList;
                   return (
                     <tr key={request.id} className="hover:bg-gray-50/50 transition-colors">
-                      <td className="px-6 py-4 whitespace-nowrap">
+                      <td className="px-3 2xl:px-6 py-4 whitespace-nowrap">
                         <span className="font-mono text-sm font-medium" style={{ color: '#009933' }}>
                           {request.requestNumber}
                         </span>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
+                      <td className="px-3 2xl:px-6 py-4">
                         <div className="flex items-center gap-2">
                           <Users className="w-4 h-4" style={{ color: '#666666' }} />
                           <span className="text-sm" style={{ color: '#666666' }}>{request.client}</span>
                         </div>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
+                      <td className="px-3 2xl:px-6 py-4 whitespace-nowrap">
                         <div className="flex items-center gap-2">
                           <Calendar className="w-4 h-4" style={{ color: '#666666' }} />
                           <span className="text-sm" style={{ color: '#666666' }}>{formatDate(request.createdAt)}</span>
                         </div>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
+                      <td className="px-3 2xl:px-6 py-4 whitespace-nowrap">
                         <div className="flex items-center gap-2">
                           <FileText className="w-4 h-4" style={{ color: '#666666' }} />
                           <span className="text-sm font-mono" style={{ color: '#666666' }}>
@@ -205,7 +209,7 @@ export default function RequestsList() {
                           </span>
                         </div>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
+                      <td className="px-3 2xl:px-6 py-4 whitespace-nowrap">
                         <div className="flex items-center gap-1">
                           <Package className="w-4 h-4" style={{ color: '#666666' }} />
                           <span className="text-sm" style={{ color: '#666666' }}>
@@ -213,13 +217,13 @@ export default function RequestsList() {
                           </span>
                         </div>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
+                      <td className="px-3 2xl:px-6 py-4 whitespace-nowrap">
                         <Badge variant={statusVariant[request.status] ?? 'utm_gray'}>
                           <StatusIcon className="w-3 h-3 mr-1 inline" />
                           {statusLabels[request.status] ?? request.status}
                         </Badge>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-right">
+                      <td className="px-3 2xl:px-6 py-4 whitespace-nowrap text-right">
                         <Link to={`/requests/${request.id}`}>
                           <IconButton icon={Eye} title="Ver detalles" variant="green" />
                         </Link>
