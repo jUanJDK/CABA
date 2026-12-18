@@ -21,6 +21,7 @@ export default function ProductionKanban() {
   const [loading, setLoading] = useState(true);
   const [showTodosTerminados, setShowTodosTerminados] = useState(false);
   const [diasFiltro, setDiasFiltro] = useState(7);
+  const [soloSinAsignar, setSoloSinAsignar] = useState(false);
 
   useEffect(() => {
     loadKanban();
@@ -48,7 +49,13 @@ export default function ProductionKanban() {
         return dias <= diasFiltro;
       });
 
-  const kanbanFiltrado = { ...samples, TERMINADO: terminadosFiltrados };
+  // Falta asignar: al menos un análisis de la muestra no tiene analista.
+  const faltaAsignar = (sample) => sample.assignment && sample.assignment.level !== "ALL";
+  const conFaltantes = Object.values(samples).flat().filter(faltaAsignar).length;
+  const kanbanBase = { ...samples, TERMINADO: terminadosFiltrados };
+  const kanbanFiltrado = soloSinAsignar
+    ? Object.fromEntries(Object.entries(kanbanBase).map(([id, list]) => [id, (list || []).filter(faltaAsignar)]))
+    : kanbanBase;
 
   if (loading) {
     return (
@@ -115,6 +122,28 @@ export default function ProductionKanban() {
           </div>
         </div>
 
+        <div className="flex flex-col sm:flex-row gap-3">
+        <button
+          type="button"
+          onClick={() => setSoloSinAsignar(!soloSinAsignar)}
+          aria-pressed={soloSinAsignar}
+          className="flex items-center gap-2 rounded-xl border px-4 py-2 text-sm shadow-sm transition-all duration-200"
+          style={{
+            borderColor: soloSinAsignar ? "#009933" : "#E5E5E5",
+            backgroundColor: soloSinAsignar ? "#009933" : "#FFFFFF",
+            color: soloSinAsignar ? "#FFFFFF" : "#666666",
+          }}
+          title="Muestras con algún análisis sin analista asignado"
+        >
+          Falta asignar
+          <span
+            className="rounded-full px-2 py-0.5 text-xs font-semibold"
+            style={{ backgroundColor: soloSinAsignar ? "#FFFFFF33" : "#FFF4E5", color: soloSinAsignar ? "#FFFFFF" : "#B45309" }}
+          >
+            {conFaltantes}
+          </span>
+        </button>
+
         {/* Controles de filtro para Terminados */}
         <div
           className="flex items-center gap-3 bg-white border rounded-xl px-4 py-2 shadow-sm"
@@ -159,6 +188,7 @@ export default function ProductionKanban() {
           >
             {showTodosTerminados ? "Ver recientes" : "Ver todos"}
           </button>
+        </div>
         </div>
       </div>
 

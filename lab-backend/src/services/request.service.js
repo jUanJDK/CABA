@@ -1,6 +1,7 @@
 const { prisma } = require("../db/prisma");
 const { generateSampleCode: generateLabSampleCode } = require("./quoteConvert.service");
 const { RELEASED_SAMPLE_STATUSES, isReleased, assertReleased } = require("./sampleVisibility");
+const { summarizeAssignment } = require("./sampleAssignment");
 const { assertActiveClient } = require("./clientState");
 const { assertSubmissionAllows, requestFieldsFromSubmission, assertRequestQuotable, lockSubmission } = require("./flowLinks");
 
@@ -407,7 +408,7 @@ async function getKanbanSamples() {
         include: { client: true },
       },
       services: {
-        select: { status: true },
+        select: { status: true, assignedToId: true, assignedUser: { select: { fullName: true } } },
       },
     },
     orderBy: { receivedAt: "asc" },
@@ -434,6 +435,7 @@ async function getKanbanSamples() {
       receivedAt: sample.receivedAt,
       clientName: sample.request?.client?.name ?? null,
       analysesProgress: total > 0 ? { total, completed } : null,
+      assignment: summarizeAssignment(sample.services),
     };
 
     if (grouped[sample.status]) {
