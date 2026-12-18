@@ -7,6 +7,8 @@ import LocationFields from '../../components/common/LocationFields';
 import IdTypeSelect from '../../components/common/IdTypeSelect';
 import { identificationError, deliveryIdError } from '../../lib/identificacion';
 import { todayInEcuador } from '../../lib/dates';
+import cabaLogo from '../../assets/logos/caba-web.png';
+import utmLogo from '../../assets/logos/utm-web.png';
 
 const emptyForm = () => ({
   requesterName: '', cedulaRuc: '', address: '', tipoIdentificacion: 'CEDULA_RUC', province: '', canton: '', phone: '', email: '',
@@ -145,6 +147,10 @@ export default function PublicRequest() {
   return (
     <main className="min-h-screen bg-gray-50 px-4 py-8 sm:py-12">
       <div className="mx-auto max-w-4xl space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-white p-4 shadow-sm">
+          <img src={cabaLogo} alt="CABA, Centro de Análisis Biológico y Agroalimentario" className="h-16 w-auto sm:h-20" />
+          <img src={utmLogo} alt="Universidad Técnica de Manabí" className="h-10 w-auto sm:h-12" />
+        </div>
         <header className="rounded-2xl bg-green-800 p-6 text-white sm:p-8">
           <div className="flex items-center gap-3"><ClipboardList className="h-8 w-8" /><div><h1 className="text-2xl font-bold">Solicitud de análisis</h1><p className="mt-1 text-sm text-green-100">Completa tus datos y los de las muestras para que el laboratorio revise tu pedido.</p></div></div>
         </header>
