@@ -1,6 +1,6 @@
 const { prisma } = require("../db/prisma"); // AJUSTA si tu ruta es distinta
 const { z } = require("zod");
-const { assignServicesSchema } = require("../validators/sampleService.shema");
+const { assignServicesSchema } = require("../validators/sampleService.schema");
 const {
   assignServicesToSample,
   listSampleServices,
