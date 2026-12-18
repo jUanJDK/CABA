@@ -1,16 +1,19 @@
 const { prisma } = require("../db/prisma");
 const bcrypt = require("bcrypt");
+const { normalizeEmail } = require("../validators/email");
 
 // Crear usuario
 async function createUser(req, res, next) {
   try {
-    const { fullName, email, password, role } = req.body;
+    const { fullName, password, role } = req.body;
 
-    if (!fullName || !email || !password) {
+    if (!fullName || !req.body.email || !password) {
       return res.status(400).json({ message: "Nombre, email y contraseña son obligatorios" });
     }
+    const email = normalizeEmail(req.body.email);
 
-    const exists = await prisma.user.findUnique({ where: { email } });
+    // Sin distinguir mayúsculas: «Juan@lab.com» y «juan@lab.com» son el mismo correo.
+    const exists = await prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } } });
     if (exists) return res.status(400).json({ message: "El email ya está registrado" });
 
     const passwordHash = await bcrypt.hash(password, 10);
@@ -33,7 +36,15 @@ async function createUser(req, res, next) {
 // Actualizar usuario
 async function updateUser(req, res, next) {
   try {
-    const { fullName, email, role, isActive } = req.body;
+    const { fullName, role, isActive } = req.body;
+    const email = req.body.email ? normalizeEmail(req.body.email) : null;
+    if (email) {
+      const taken = await prisma.user.findFirst({
+        where: { email: { equals: email, mode: "insensitive" }, NOT: { id: req.params.id } },
+        select: { id: true },
+      });
+      if (taken) return res.status(400).json({ message: "El email ya está en uso" });
+    }
 
     const user = await prisma.user.update({
       where: { id: req.params.id },

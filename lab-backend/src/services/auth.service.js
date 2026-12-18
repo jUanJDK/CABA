@@ -1,9 +1,14 @@
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const { prisma } = require("../db/prisma");
+const { emailSchema } = require("../validators/email");
 
 async function loginService(email, password) {
-  const user = await prisma.user.findUnique({ where: { email } });
+  // El correo no distingue mayúsculas ni espacios sobrantes.
+  const normalized = emailSchema.safeParse(email);
+  const user = normalized.success
+    ? await prisma.user.findFirst({ where: { email: { equals: normalized.data, mode: "insensitive" } } })
+    : null;
 
   if (!user || !user.isActive) {
     const err = new Error("Credenciales inválidas");
