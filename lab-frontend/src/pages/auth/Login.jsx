@@ -1,44 +1,91 @@
 // pages/auth/Login.jsx
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../../store/authStore";
 import { authService } from "../../services/authService";
-import {
-  Mail,
-  Lock,
-  Eye,
-  EyeOff,
-  FlaskConical,
-  AlertCircle,
-  Beaker,
-  ArrowRight,
-} from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, AlertCircle, ArrowRight, Pause, Play } from "lucide-react";
+import cabaLogo from "../../assets/logos/caba-transparente.png";
+import utmLogo from "../../assets/logos/utm-web.png";
+
+const GREEN = "#009933";
+const GREEN_DARK = "#0B5D2A";
+const YELLOW = "#FFCC33";
+
+// Carga /animacion-caba.js una sola vez y la inicia cuando el div ya está en pantalla.
+function cargarAnimacion() {
+  if (window.iniciarAnimacionCaba) return window.iniciarAnimacionCaba();
+  if (document.querySelector('script[data-animacion-caba]')) return;
+  const script = document.createElement("script");
+  script.src = "/animacion-caba.js";
+  script.dataset.animacionCaba = "1";
+  script.onload = () => window.iniciarAnimacionCaba?.();
+  document.body.appendChild(script);
+}
+
+const FIELD_BORDER = "rgba(255,255,255,0.95)";
+const fieldStyle = { borderColor: FIELD_BORDER, fontFamily: "'Montserrat', sans-serif", color: "#14401f" };
+const focusOn = (e) => { e.target.style.borderColor = GREEN; e.target.style.boxShadow = `0 0 0 3px ${GREEN}30`; };
+const focusOff = (e) => { e.target.style.borderColor = FIELD_BORDER; e.target.style.boxShadow = ""; };
+
+// Onda que separa el formulario de la animación, en coordenadas 0..1 del recuadro.
+function ondaPuntos(t) {
+  const pts = [];
+  for (let i = 0; i <= 48; i++) {
+    const y = i / 48;
+    const x = 0.075 + 0.04 * Math.sin(Math.PI * 2 * 0.85 * y + t * 0.7) + 0.018 * Math.sin(Math.PI * 2 * 2.2 * y - t * 1.1 + 1.3);
+    pts.push(`${x.toFixed(4)},${y.toFixed(4)}`);
+  }
+  return pts;
+}
 
 export default function Login() {
   const navigate = useNavigate();
   const { login } = useAuthStore();
 
-  const [formData, setFormData] = useState({
-    email: "",
-    password: "",
-  });
-
+  const [formData, setFormData] = useState({ email: "", password: "" });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [celebrating, setCelebrating] = useState(false);
+  const [paused, setPaused] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
   useEffect(() => {
     setMounted(true);
+    cargarAnimacion();
   }, []);
+
+  const togglePause = () => {
+    if (paused) window.animacionCaba?.reanudar();
+    else window.animacionCaba?.pausar();
+    setPaused((v) => !v);
+  };
+
+  // La línea amarilla se mece y una luz la recorre; se detiene con el botón de pausa.
+  const clipRef = useRef(null);
+  const lineRef = useRef(null);
+  const glowRef = useRef(null);
+  useEffect(() => {
+    let frame;
+    const dibujar = (t) => {
+      const pts = ondaPuntos(t);
+      const linea = `M${pts.join(" L")}`;
+      clipRef.current?.setAttribute("d", `${linea} L1,1 L1,0 Z`);
+      lineRef.current?.setAttribute("d", linea);
+      const p = Math.min(1, Math.max(0, ((t * 0.12) % 1.3) - 0.15));
+      const offsets = [0, Math.max(0, p - 0.12), p, Math.min(1, p + 0.12), 1];
+      glowRef.current?.querySelectorAll("stop").forEach((stop, i) => stop.setAttribute("offset", offsets[i]));
+    };
+    if (paused) { dibujar(0); return undefined; }
+    const inicio = performance.now();
+    const cuadro = (ms) => { dibujar((ms - inicio) / 1000); frame = requestAnimationFrame(cuadro); };
+    frame = requestAnimationFrame(cuadro);
+    return () => cancelAnimationFrame(frame);
+  }, [paused]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
     if (error) setError("");
   };
 
@@ -55,368 +102,170 @@ export default function Login() {
       const response = await authService.login(formData);
       login(response.data.user, response.data.token);
 
+      setCelebrating(true);
+      window.animacionCaba?.celebrar();
       setTimeout(() => {
         navigate("/quotes", { replace: true });
-      }, 500);
+      }, 1500);
     } catch (err) {
-      setError(
-        err.response?.data?.message || err.message || "Error al iniciar sesión",
-      );
+      setError(err.response?.data?.message || err.message || "Error al iniciar sesión");
     } finally {
       setLoading(false);
     }
   };
 
-  const togglePasswordVisibility = () => {
-    setShowPassword(!showPassword);
-  };
+  const posicion = window.matchMedia("(min-width: 1024px)").matches ? "0.55" : "0.5";
+  const inputClass = "h-[52px] w-full rounded-2xl border bg-white/90 pl-12 text-[15px] shadow-[0_6px_18px_rgba(11,93,42,0.10)] transition-all placeholder:text-[#14401f]/55 focus:outline-none disabled:opacity-60";
 
   return (
-    <div
-      className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden"
-      style={{ backgroundColor: "#F5F5F5" }}
-    >
-      {/* Elementos decorativos de fondo con colores UTM */}
-      <div className="absolute inset-0 overflow-hidden">
-        {/* Círculos decorativos en verde UTM */}
-        <div
-          className="absolute -top-40 -right-40 w-80 h-80 rounded-full mix-blend-multiply filter blur-3xl opacity-10 animate-float"
-          style={{ backgroundColor: "#009933" }}
-        ></div>
-        <div
-          className="absolute -bottom-40 -left-40 w-80 h-80 rounded-full mix-blend-multiply filter blur-3xl opacity-10 animate-float animation-delay-2000"
-          style={{ backgroundColor: "#FFCC33" }}
-        ></div>
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden p-4 sm:p-8" style={{ background: "linear-gradient(135deg, #e9f6e4 0%, #f4faf1 50%, #e3f3dc 100%)" }}>
+      {/* Círculos decorativos de fondo */}
+      <div className="pointer-events-none absolute -top-40 -left-32 h-[26rem] w-[26rem] rounded-full border-[14px] border-white/60 bg-[#bfe3b4]/60" />
+      <div className="pointer-events-none absolute top-8 right-[8%] h-28 w-28 rounded-full border-8 border-white/60 bg-[#cdeac4]/70" />
+      <div className="pointer-events-none absolute -bottom-32 -right-24 h-[22rem] w-[22rem] rounded-full border-[14px] border-white/60" style={{ backgroundColor: `${YELLOW}99` }} />
 
-        {/* Patrón de cuadrícula sutil */}
-        <div className="absolute inset-0 opacity-5">
-          <div
-            className="absolute inset-0"
-            style={{
-              backgroundImage: `linear-gradient(#666666 1px, transparent 1px), linear-gradient(to right, #666666 1px, transparent 1px)`,
-              backgroundSize: "50px 50px",
-            }}
-          ></div>
+      {/* Define el borde ondulado de la animación */}
+      <svg width="0" height="0" className="absolute" aria-hidden="true">
+        <defs>
+          <clipPath id="caba-seam" clipPathUnits="objectBoundingBox"><path ref={clipRef} d="M0.075,0 L0.075,1 L1,1 L1,0 Z" /></clipPath>
+        </defs>
+      </svg>
+
+      <div
+        className={`relative flex w-full max-w-6xl flex-col overflow-hidden rounded-[2rem] border-[6px] border-white/70 shadow-[0_30px_80px_rgba(11,93,42,0.25)] transition-all duration-700 ease-out lg:min-h-[640px] lg:h-[min(86vh,760px)] lg:flex-row ${mounted ? "translate-y-0 opacity-100" : "translate-y-6 opacity-0"}`}
+        style={{ background: "linear-gradient(135deg, #e6f4e0 0%, #d6eed0 60%, #cbe8c3 100%)" }}
+      >
+        {/* Animación: derecha de la tarjeta en computadora; arriba (260px) en celular */}
+        <div className="relative order-first h-[260px] w-full lg:absolute lg:inset-y-0 lg:right-0 lg:h-full lg:w-[58%] lg:[clip-path:url(#caba-seam)]">
+          <div id="animacion-caba" data-posicion={posicion} className="h-full w-full" />
+          <button
+            type="button"
+            onClick={togglePause}
+            className="absolute bottom-4 right-4 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/25 text-white backdrop-blur transition hover:bg-black/40 focus:outline-none focus:ring-2 focus:ring-white/70"
+            aria-label={paused ? "Reanudar animación" : "Pausar animación"}
+            title={paused ? "Reanudar animación" : "Pausar animación"}
+          >
+            {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+          </button>
         </div>
 
-        {/* Iconos de laboratorio flotantes */}
-        <FlaskConical
-          className="absolute top-20 left-20 w-16 h-16 opacity-10 rotate-12"
-          style={{ color: "#009933" }}
-        />
-        <Beaker
-          className="absolute bottom-20 right-20 w-20 h-20 opacity-10 -rotate-12"
-          style={{ color: "#FFCC33" }}
-        />
-      </div>
+        {/* Línea amarilla con brillo, en movimiento */}
+        <svg
+          viewBox="0 0 1 1"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute inset-y-0 right-0 z-10 hidden h-full w-[58%] lg:block"
+          style={{ filter: "drop-shadow(0 0 7px rgba(255,204,51,0.95))" }}
+          aria-hidden="true"
+        >
+          <defs>
+            <linearGradient ref={glowRef} id="caba-seam-glow" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#FFC400" />
+              <stop offset="0.3" stopColor="#FFC400" />
+              <stop offset="0.5" stopColor="#FFF6C2" />
+              <stop offset="0.7" stopColor="#FFC400" />
+              <stop offset="1" stopColor="#FFC400" />
+            </linearGradient>
+          </defs>
+          <path ref={lineRef} d="M0.075,0 L0.075,1" fill="none" stroke="url(#caba-seam-glow)" strokeWidth="4" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+        </svg>
 
-      {/* Contenedor principal con animación */}
-      <div
-        className={`
-        relative z-10 w-full max-w-md
-        transform transition-all duration-700 ease-out
-        ${mounted ? "translate-y-0 opacity-100" : "translate-y-10 opacity-0"}
-      `}
-      >
-        {/* Tarjeta de login */}
-        <div className="bg-white rounded-3xl shadow-2xl overflow-hidden border border-gray-100">
-          {/* Header con verde UTM */}
-          <div
-            className="px-8 py-6 text-center relative overflow-hidden"
-            style={{ backgroundColor: "#009933" }}
-          >
-            <div className="absolute inset-0 bg-white/5 skew-y-3 transform"></div>
-            <div className="relative">
-              <div className="inline-flex items-center justify-center w-20 h-20 bg-white/10 rounded-2xl mb-4 backdrop-blur-sm border border-white/20 shadow-lg">
-                <FlaskConical className="w-10 h-10 text-white" />
-              </div>
-              <h1
-                className="text-3xl font-bold text-white mb-1"
-                style={{ fontFamily: "'Trajan Pro Bold', 'Trajan Pro', serif" }}
-              >
-                CABA UTM
-              </h1>
-              <p
-                className="text-white/80 text-sm font-light"
-                style={{ fontFamily: "'Montserrat', sans-serif" }}
-              >
-                Centro de Análisis Biológico y Agroalimentario
-              </p>
-            </div>
-          </div>
+        {/* Formulario */}
+        <main className="relative z-10 flex flex-1 items-center justify-center px-6 py-8 sm:px-12 lg:w-[42%] lg:flex-none lg:py-6">
+          <div className="w-full max-w-sm">
+            <img src={cabaLogo} alt="CABA, Centro de Análisis Biológico y Agroalimentario" className="mx-auto mb-4 h-28 w-auto" />
+            <h1 className="mb-6 text-center text-4xl font-extrabold tracking-tight" style={{ color: "#12441f", fontFamily: "'Montserrat', sans-serif" }}>
+              Bienvenido
+            </h1>
 
-          {/* Cuerpo del formulario */}
-          <div className="p-8">
-            {/* Mensaje de error */}
             {error && (
-              <div className="mb-6 p-4 bg-red-50 border border-red-100 rounded-xl flex items-start gap-3 animate-shake">
+              <div role="alert" className="mb-5 p-4 bg-red-50/80 border border-red-100 rounded-xl flex items-start gap-3">
                 <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
                 <div className="text-sm text-red-700">
-                  <p className="font-medium mb-1">Error de autenticación</p>
+                  <p className="font-medium mb-1">No se pudo iniciar sesión</p>
                   <p className="text-red-600 text-xs">{error}</p>
                 </div>
               </div>
             )}
 
-            {/* Indicador de carga */}
-            {loading && !error && (
-              <div
-                className="mb-6 p-4 rounded-xl flex items-center gap-3"
-                style={{
-                  backgroundColor: "#E8F5E9",
-                  border: "1px solid #00993320",
-                }}
-              >
-                <div
-                  className="w-5 h-5 border-2 border-t-transparent rounded-full animate-spin"
-                  style={{
-                    borderColor: "#009933",
-                    borderTopColor: "transparent",
-                  }}
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="relative">
+                <label htmlFor="email" className="sr-only">Correo electrónico</label>
+                <Mail className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2" style={{ color: GREEN_DARK }} />
+                <input
+                  id="email"
+                  type="email"
+                  name="email"
+                  autoComplete="username"
+                  value={formData.email}
+                  onChange={handleChange}
+                  placeholder="Correo electrónico"
+                  required
+                  disabled={loading}
+                  className={`${inputClass} pr-4`}
+                  style={fieldStyle}
+                  onFocus={focusOn}
+                  onBlur={focusOff}
                 />
-                <p className="text-sm" style={{ color: "#009933" }}>
-                  Verificando credenciales...
-                </p>
               </div>
-            )}
 
-            <form onSubmit={handleSubmit} className="space-y-5">
-              {/* Campo Email */}
-              <div className="group">
-                <label
-                  className="block text-sm font-medium mb-1"
-                  style={{
-                    color: "#666666",
-                    fontFamily: "'Montserrat', sans-serif",
-                  }}
+              <div className="relative">
+                <label htmlFor="password" className="sr-only">Contraseña</label>
+                <Lock className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2" style={{ color: GREEN_DARK }} />
+                <input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  name="password"
+                  autoComplete="current-password"
+                  value={formData.password}
+                  onChange={handleChange}
+                  placeholder="Contraseña"
+                  required
+                  disabled={loading}
+                  className={`${inputClass} pr-12`}
+                  style={fieldStyle}
+                  onFocus={focusOn}
+                  onBlur={focusOff}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-4 top-1/2 -translate-y-1/2"
+                  style={{ color: GREEN_DARK }}
+                  aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
                 >
-                  Correo electrónico
-                </label>
-                <div className="relative">
-                  <Mail
-                    className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 transition-colors"
-                    style={{ color: "#666666" }}
-                  />
-                  <input
-                    type="email"
-                    name="email"
-                    value={formData.email}
-                    onChange={handleChange}
-                    placeholder="ej: investigador@lab.com"
-                    required
-                    disabled={loading}
-                    className="w-full pl-10 pr-4 py-2.5 border rounded-xl focus:outline-none focus:ring-2 focus:border-transparent transition-all bg-gray-50/50 focus:bg-white"
-                    style={{
-                      borderColor: "#E5E5E5",
-                      fontFamily: "'Montserrat', sans-serif",
-                      color: "#333333",
-                    }}
-                    onFocus={(e) => {
-                      e.target.style.borderColor = "#009933";
-                      e.target.style.boxShadow = "0 0 0 2px #00993320";
-                    }}
-                    onBlur={(e) => {
-                      e.target.style.borderColor = "#E5E5E5";
-                      e.target.style.boxShadow = "none";
-                    }}
-                  />
-                </div>
+                  {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                </button>
               </div>
 
-              {/* Campo Contraseña */}
-              <div className="group">
-                <label
-                  className="block text-sm font-medium mb-1"
-                  style={{
-                    color: "#666666",
-                    fontFamily: "'Montserrat', sans-serif",
-                  }}
-                >
-                  Contraseña
-                </label>
-                <div className="relative">
-                  <Lock
-                    className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 transition-colors"
-                    style={{ color: "#666666" }}
-                  />
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    name="password"
-                    value={formData.password}
-                    onChange={handleChange}
-                    placeholder="••••••••"
-                    required
-                    disabled={loading}
-                    className="w-full pl-10 pr-12 py-2.5 border rounded-xl focus:outline-none focus:ring-2 focus:border-transparent transition-all bg-gray-50/50 focus:bg-white"
-                    style={{
-                      borderColor: "#E5E5E5",
-                      fontFamily: "'Montserrat', sans-serif",
-                      color: "#333333",
-                    }}
-                    onFocus={(e) => {
-                      e.target.style.borderColor = "#009933";
-                      e.target.style.boxShadow = "0 0 0 2px #00993320";
-                    }}
-                    onBlur={(e) => {
-                      e.target.style.borderColor = "#E5E5E5";
-                      e.target.style.boxShadow = "none";
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={togglePasswordVisibility}
-                    className="absolute right-3 top-1/2 transform -translate-y-1/2 transition-colors"
-                    style={{ color: "#666666" }}
-                    tabIndex="-1"
-                  >
-                    {showPassword ? (
-                      <EyeOff className="w-5 h-5" />
-                    ) : (
-                      <Eye className="w-5 h-5" />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {/* Opciones adicionales */}
-              <div className="flex items-center justify-between">
-                <label className="flex items-center gap-2 cursor-pointer group">
-                  <input
-                    type="checkbox"
-                    checked={rememberMe}
-                    onChange={(e) => setRememberMe(e.target.checked)}
-                    className="w-4 h-4 rounded focus:ring-0 cursor-pointer"
-                    style={{ accentColor: "#009933" }}
-                  />
-                  <span
-                    className="text-sm transition-colors"
-                    style={{
-                      color: "#666666",
-                      fontFamily: "'Montserrat', sans-serif",
-                    }}
-                  >
-                    Recordar acceso
-                  </span>
-                </label>
-              </div>
-
-              {/* Botón de inicio de sesión */}
               <button
                 type="submit"
-                disabled={loading}
-                className="w-full py-3 px-4 text-white font-medium rounded-xl shadow-lg hover:shadow-xl transform transition-all duration-200 hover:scale-[1.02] focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
-                style={{
-                  backgroundColor: "#009933",
-                  fontFamily: "'Montserrat', sans-serif",
-                  fontWeight: 500,
-                }}
-                onMouseEnter={(e) =>
-                  (e.currentTarget.style.backgroundColor = "#00802b")
-                }
-                onMouseLeave={(e) =>
-                  (e.currentTarget.style.backgroundColor = "#009933")
-                }
+                disabled={loading || celebrating}
+                className="group relative mt-2 flex h-14 w-full items-center justify-center rounded-2xl text-white shadow-[0_10px_24px_rgba(11,93,42,0.35)] transition-all duration-200 hover:shadow-[0_14px_30px_rgba(11,93,42,0.45)] focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                style={{ background: `linear-gradient(90deg, ${GREEN_DARK} 0%, #2e8b30 100%)`, fontFamily: "'Montserrat', sans-serif", fontWeight: 700 }}
               >
                 {loading ? (
                   <span className="flex items-center justify-center gap-2">
-                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    Iniciando sesión...
+                    <span className="h-5 w-5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                    Verificando credenciales...
                   </span>
                 ) : (
-                  <span className="flex items-center justify-center gap-2">
-                    Acceder al Sistema
-                    <ArrowRight className="w-5 h-5 transition-transform group-hover:translate-x-1" />
-                  </span>
+                  <>
+                    Ingresar
+                    <span className="absolute right-2.5 flex h-9 w-9 items-center justify-center rounded-full transition-transform group-hover:translate-x-0.5" style={{ backgroundColor: YELLOW }}>
+                      <ArrowRight className="h-5 w-5" style={{ color: "#12441f" }} />
+                    </span>
+                  </>
                 )}
               </button>
             </form>
 
-            {/* Separador */}
-            <div className="relative my-8">
-              <div className="absolute inset-0 flex items-center">
-                <div
-                  className="w-full border-t"
-                  style={{ borderColor: "#E5E5E5" }}
-                ></div>
-              </div>
-              <div className="relative flex justify-center text-sm">
-                <span
-                  className="px-4 bg-white"
-                  style={{
-                    color: "#666666",
-                    fontFamily: "'Montserrat', sans-serif",
-                  }}
-                >
-                  Bienvenido, Usuario
-                </span>
-              </div>
-            </div>
-
-            {/* Información del sistema */}
-            <div
-              className="mt-6 pt-6 border-t"
-              style={{ borderColor: "#E5E5E5" }}
-            >
-              <div
-                className="flex items-center justify-center gap-2 text-xs"
-                style={{
-                  color: "#999999",
-                  fontFamily: "'Montserrat', sans-serif",
-                }}
-              >
-                <FlaskConical
-                  className="w-3 h-3"
-                  style={{ color: "#009933" }}
-                />
-                <span>
-                  CABA UTM v1.0 - Centro de Análisis Biológico y Agroalimentario
-                </span>
-                f
-              </div>
-            </div>
+            <img src={utmLogo} alt="Universidad Técnica de Manabí" className="mx-auto mt-6 h-14 w-auto" />
+            <p className="mt-3 text-center text-xs" style={{ color: "#4b6b53", fontFamily: "'Montserrat', sans-serif" }}>
+              ¿Necesitas una cuenta o se te olvidó la contraseña? Contacta al administrador del laboratorio.
+            </p>
           </div>
-        </div>
+        </main>
       </div>
-
-      <style jsx>{`
-        @keyframes float {
-          0%,
-          100% {
-            transform: translateY(0) scale(1);
-          }
-          50% {
-            transform: translateY(-20px) scale(1.05);
-          }
-        }
-        .animate-float {
-          animation: float 15s ease-in-out infinite;
-        }
-        .animation-delay-2000 {
-          animation-delay: 2s;
-        }
-        @keyframes shake {
-          0%,
-          100% {
-            transform: translateX(0);
-          }
-          10%,
-          30%,
-          50%,
-          70%,
-          90% {
-            transform: translateX(-2px);
-          }
-          20%,
-          40%,
-          60%,
-          80% {
-            transform: translateX(2px);
-          }
-        }
-        .animate-shake {
-          animation: shake 0.5s ease-in-out;
-        }
-      `}</style>
     </div>
   );
 }
