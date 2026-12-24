@@ -33,6 +33,9 @@ const adaptSampleFromBackend = (backendSample) => {
       backendSample.quoteNumber ||
       backendSample.request?.quote?.quoteNumber ||
       "N/A",
+
+    assignment: backendSample.assignment || null,
+    analysesProgress: backendSample.analysesProgress || null,
   };
 };
 

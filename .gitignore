@@ -14,3 +14,6 @@ AGENTS.md
 *.xlsx
 lab-backend/prisma/data/
 lab-backend/examples/
+
+# Prototipos locales
+prototipo/
